@@ -9,12 +9,14 @@ import com.aytekaksu.ticketflow.entity.Ticket;
 import com.aytekaksu.ticketflow.entity.User;
 import com.aytekaksu.ticketflow.exception.BusinessRuleViolationException;
 import com.aytekaksu.ticketflow.exception.ErrorCode;
+import com.aytekaksu.ticketflow.exception.ForbiddenException;
 import com.aytekaksu.ticketflow.exception.ResourceNotFoundException;
 import com.aytekaksu.ticketflow.exception.ValidationException;
 import com.aytekaksu.ticketflow.mapper.TicketMapper;
 import com.aytekaksu.ticketflow.repository.ProductRepository;
 import com.aytekaksu.ticketflow.repository.TicketRepository;
 import com.aytekaksu.ticketflow.repository.UserRepository;
+import com.aytekaksu.ticketflow.service.TicketAccessService;
 import com.aytekaksu.ticketflow.service.TicketService;
 import com.aytekaksu.ticketflow.service.UserService;
 import jakarta.transaction.Transactional;
@@ -37,6 +39,7 @@ public class TicketServiceImpl implements TicketService {
     private final ProductRepository productRepository;
     private final TicketMapper ticketMapper;
     private final KieContainer kieContainer;
+    private final TicketAccessService ticketAccessService;
 
     @Override
     public List<TicketResponse> getAllTickets() {
@@ -55,21 +58,7 @@ public class TicketServiceImpl implements TicketService {
 
     @Override
     public TicketResponse getTicketByUuid(String uuid) {
-        Ticket ticket = ticketRepository.findByUuid(uuid)
-                .orElseThrow(() -> new ResourceNotFoundException("Bilet bulunamadı! ID: " + uuid));
-
-        String currentUserId = SecurityUtilsConfig.getCurrentUserKeycloakId();
-
-        if (!SecurityUtilsConfig.hasRole("ITSM_ADMIN") &&
-            !SecurityUtilsConfig.hasRole("ITSM_MANAGER") &&
-            !SecurityUtilsConfig.hasRole("ITSM_AGENT"))
-        {
-            String ticketOwnerId = ticket.getCreatedBy().getKeycloakId();
-
-            if(!currentUserId.equals(ticketOwnerId))
-                throw new BusinessRuleViolationException("Bu bileti görüntülemeye yetkiniz yok!");
-        }
-        return ticketMapper.toResponse(ticket);
+        return ticketMapper.toResponse(ticketAccessService.getAccessibleTicket(uuid));
     }
 
     @Override
@@ -91,10 +80,7 @@ public class TicketServiceImpl implements TicketService {
         }
 
         newTicket.setCreatedAt(LocalDateTime.now());
-        KieSession kieSession = kieContainer.newKieSession();
-        kieSession.insert(newTicket);
-        kieSession.fireAllRules();
-        kieSession.dispose();
+        fireRules(newTicket);
 
         return ticketMapper.toResponse(ticketRepository.save(newTicket));
     }
@@ -105,15 +91,8 @@ public class TicketServiceImpl implements TicketService {
         if(uuid.isEmpty())
             throw new ValidationException("ID boş olamaz!");
 
-        Ticket currentTicket = ticketRepository.findByUuid(uuid)
-                .orElseThrow(() -> new ResourceNotFoundException("Ticket bulunamadı! ID: " + uuid));
-
+        Ticket currentTicket = ticketAccessService.getAccessibleTicket(uuid);
         User currentUser = userService.getCurrentUser();
-
-        if(currentUser.getRole() == User.Role.ITSM_USER){
-            if(!currentUser.getKeycloakId().equals(currentTicket.getCreatedBy().getKeycloakId()))
-                throw new BusinessRuleViolationException("Bu bileti düzenlemeye yetkiniz yok!");
-        }
 
         if(currentTicket.getStatus() == Ticket.Status.RESOLVED || currentTicket.getStatus() == Ticket.Status.CLOSED)
             throw new BusinessRuleViolationException("Kapalı veya çözülmüş bir ticket güncellenemez!");
@@ -149,20 +128,24 @@ public class TicketServiceImpl implements TicketService {
     public TicketResponse assignTicket(String uuid, Long agentId) {
         User currentUser = userService.getCurrentUser();
         if(currentUser.getRole() != User.Role.ITSM_MANAGER)
-            throw new BusinessRuleViolationException(ErrorCode.BUSINESS_RULE_VIOLATION.getDefaultMessage());
+            throw new ForbiddenException("Bilet atamasını sadece yöneticiler yapabilir.");
 
         Ticket currentTicket = ticketRepository.findByUuid(uuid)
-                .orElseThrow(() -> new ResourceNotFoundException(ErrorCode.RESOURCE_NOT_FOUND.getDefaultMessage()));
+                .orElseThrow(() -> new ResourceNotFoundException("Bilet bulunamadı! ID: " + uuid));
+
+        if(isFinalStatus(currentTicket.getStatus()))
+            throw new BusinessRuleViolationException("Kapalı veya çözülmüş bir bilet atanamaz! Bilet ID: " + uuid);
+
         User agent = userRepository.findById(agentId)
-                .orElseThrow(() -> new ResourceNotFoundException(ErrorCode.RESOURCE_NOT_FOUND.getDefaultMessage()));
+                .orElseThrow(() -> new ResourceNotFoundException("Destek uzmanı bulunamadı! ID: " + agentId));
+
+        if(agent.getRole() != User.Role.ITSM_AGENT)
+            throw new ValidationException("Bilet sadece destek uzmanı (ITSM_AGENT) rolündeki bir kullanıcıya atanabilir.");
 
         currentTicket.setAssignedTo(agent);
+        fireRules(currentTicket);
 
-        KieSession kieSession = kieContainer.newKieSession();
-        kieSession.insert(currentTicket);
-        kieSession.fireAllRules();
-        kieSession.dispose();
-
+        log.info("Ticket assigned. Ticket UUID: {}, Agent ID: {}, Assigned by: {}", uuid, agentId, currentUser.getId());
         return ticketMapper.toResponse(ticketRepository.save(currentTicket));
     }
 
@@ -171,18 +154,32 @@ public class TicketServiceImpl implements TicketService {
     public TicketResponse claimTicket(String uuid) {
         User currentUser = userService.getCurrentUser();
         if(currentUser.getRole() != User.Role.ITSM_AGENT)
-            throw new BusinessRuleViolationException(ErrorCode.BUSINESS_RULE_VIOLATION.getDefaultMessage());
+            throw new ForbiddenException("Havuzdan bilet alma işlemini sadece destek uzmanları yapabilir.");
 
         Ticket currentTicket = ticketRepository.findByUuid(uuid)
-                .orElseThrow(() -> new ResourceNotFoundException(ErrorCode.RESOURCE_NOT_FOUND.getDefaultMessage()));
+                .orElseThrow(() -> new ResourceNotFoundException("Bilet bulunamadı! ID: " + uuid));
+
+        if(currentTicket.getStatus() != Ticket.Status.NEW || currentTicket.getAssignedTo() != null)
+            throw new BusinessRuleViolationException("Bu bilet havuzda değil: Sadece 'NEW' durumundaki ve kimseye atanmamış biletler üstlenilebilir.");
 
         currentTicket.setAssignedTo(currentUser);
+        fireRules(currentTicket);
 
-        KieSession kieSession = kieContainer.newKieSession();
-        kieSession.insert(currentTicket);
-        kieSession.fireAllRules();
-        kieSession.dispose();
-
+        log.info("Ticket claimed. Ticket UUID: {}, Agent ID: {}", uuid, currentUser.getId());
         return ticketMapper.toResponse(ticketRepository.save(currentTicket));
+    }
+
+    private boolean isFinalStatus(Ticket.Status status){
+        return status == Ticket.Status.RESOLVED || status == Ticket.Status.CLOSED;
+    }
+
+    private void fireRules(Ticket ticket){
+        KieSession kieSession = kieContainer.newKieSession();
+        try {
+            kieSession.insert(ticket);
+            kieSession.fireAllRules();
+        } finally {
+            kieSession.dispose();
+        }
     }
 }

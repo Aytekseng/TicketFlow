@@ -17,6 +17,7 @@ import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -55,8 +56,21 @@ public class UserServiceImpl implements UserService {
             throw new ValidationException(ErrorCode.VALIDATION_ERROR.getDefaultMessage());
 
         var authentication = SecurityContextHolder.getContext().getAuthentication();
-        Jwt jwt = (Jwt) authentication.getPrincipal();
-        List<String> keycloakRoles = (List<String>) jwt.getClaimAsMap("realm_access").get("roles");
+        if(authentication == null || !(authentication.getPrincipal() instanceof Jwt jwt))
+            throw new ValidationException("Yetkilendirme tipi desteklenmiyor veya token geçersiz!");
+
+        // Identity always comes from the signed JWT, never from the request body.
+        // Body values are only used as a fallback when the token lacks a profile claim.
+        String keycloakId = jwt.getSubject();
+        String username = firstNonBlank(jwt.getClaimAsString("preferred_username"), request.username());
+        String fullName = firstNonBlank(jwt.getClaimAsString("name"), request.fullName());
+        String email = firstNonBlank(jwt.getClaimAsString("email"), request.email());
+
+        if(request.keycloakId() != null && !request.keycloakId().equals(keycloakId))
+            log.warn("Sync request body keycloakId does not match token subject; body value ignored. Token sub: {}", keycloakId);
+
+        Map<String, Object> realmAccess = jwt.getClaimAsMap("realm_access");
+        List<String> keycloakRoles = realmAccess != null ? (List<String>) realmAccess.get("roles") : null;
 
         String safeRole = "ITSM_USER";
         if(keycloakRoles != null){
@@ -65,19 +79,19 @@ public class UserServiceImpl implements UserService {
             else if(keycloakRoles.contains("ITSM_AGENT")) safeRole = "ITSM_AGENT";
         }
 
-        Optional<User> existingUserOpt = userRepository.findByKeycloakId(request.keycloakId());
+        Optional<User> existingUserOpt = userRepository.findByKeycloakId(keycloakId);
 
         if(existingUserOpt.isPresent()) {
-            log.info("Mevcut kullanıcı sisteme giriş yaptı. KeycloakID: {}", request.keycloakId());
+            log.info("Mevcut kullanıcı sisteme giriş yaptı. KeycloakID: {}", keycloakId);
             User existingUser = existingUserOpt.get();
             boolean needsUpdate = false;
 
-            if(!(Objects.equals(existingUser.getFullName(),request.fullName()))){
-                existingUser.setFullName(request.fullName());
+            if(!(Objects.equals(existingUser.getFullName(),fullName))){
+                existingUser.setFullName(fullName);
                 needsUpdate = true;
             }
-            if(!(Objects.equals(existingUser.getEmail(),request.email()))){
-                existingUser.setEmail(request.email());
+            if(!(Objects.equals(existingUser.getEmail(),email))){
+                existingUser.setEmail(email);
                 needsUpdate = true;
             }
             if(!(Objects.equals(existingUser.getRole().name(), safeRole))){
@@ -87,19 +101,28 @@ public class UserServiceImpl implements UserService {
 
             if(needsUpdate)
             {
-                log.info("Keycloak verilerinde değişiklik tespit edildi. 'Shadow user' güncelleniyor. KeycloakID: {}", request.keycloakId());
+                log.info("Keycloak verilerinde değişiklik tespit edildi. 'Shadow user' güncelleniyor. KeycloakID: {}", keycloakId);
                 existingUser = userRepository.save(existingUser);
             }
 
             return userMapper.toResponse(existingUser);
         }
 
-        log.info("Yeni kullanıcı tespit edildi, Veritabanına 'shadow user' olarak ekleniyor. KeycloakID: {}", request.keycloakId());
+        log.info("Yeni kullanıcı tespit edildi, Veritabanına 'shadow user' olarak ekleniyor. KeycloakID: {}", keycloakId);
 
-        User newUser = userMapper.toEntity(request);
-        newUser.setRole(User.Role.valueOf(safeRole));
+        User newUser = User.builder()
+                .keycloakId(keycloakId)
+                .username(username)
+                .fullName(fullName)
+                .email(email)
+                .role(User.Role.valueOf(safeRole))
+                .build();
 
         return userMapper.toResponse(userRepository.save(newUser));
+    }
+
+    private static String firstNonBlank(String primary, String fallback){
+        return (primary != null && !primary.isBlank()) ? primary : fallback;
     }
 
     @Override

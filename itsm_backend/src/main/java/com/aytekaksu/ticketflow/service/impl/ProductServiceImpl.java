@@ -47,11 +47,11 @@ public class ProductServiceImpl implements ProductService {
         if(currentUser.getRole() == User.Role.ITSM_USER){
             if(product.getOwner() == null){
                 log.warn("Unauthorized action. User keycloak Id: {}",currentUser.getKeycloakId());
-                throw new BusinessRuleViolationException(ErrorCode.BUSINESS_RULE_VIOLATION.getDefaultMessage());
+                throw new ForbiddenException();
             }
             else if(!product.getOwner().getId().equals(currentUser.getId())){
                 log.warn("Unauthorized action. User keycloak Id: {}",currentUser.getKeycloakId());
-                throw new BusinessRuleViolationException(ErrorCode.BUSINESS_RULE_VIOLATION.getDefaultMessage());
+                throw new ForbiddenException();
             }
         }
 
@@ -68,7 +68,7 @@ public class ProductServiceImpl implements ProductService {
 
         if(currentUser.getRole() == User.Role.ITSM_USER){
             log.warn("Unauthorized action. User keycloak Id: {}",currentUser.getKeycloakId());
-            throw new BusinessRuleViolationException(ErrorCode.BUSINESS_RULE_VIOLATION.getDefaultMessage());
+            throw new ForbiddenException();
         }
 
         if(productRepository.findBySerialNumber(request.serialNumber()).isPresent())
@@ -95,7 +95,7 @@ public class ProductServiceImpl implements ProductService {
         User currentUser = userService.getCurrentUser();
         if(currentUser.getRole() == User.Role.ITSM_USER){
             log.warn("Unauthorized action. User keycloak Id: {}",currentUser.getKeycloakId());
-            throw new BusinessRuleViolationException(ErrorCode.BUSINESS_RULE_VIOLATION.getDefaultMessage());
+            throw new ForbiddenException();
         }
 
         Product existingProduct = productRepository.findById(id)
@@ -126,7 +126,7 @@ public class ProductServiceImpl implements ProductService {
             throw new ValidationException(ErrorCode.VALIDATION_ERROR.getDefaultMessage());
         User currentUser = userService.getCurrentUser();
         if(currentUser.getRole() == User.Role.ITSM_USER)
-            throw new BusinessRuleViolationException(ErrorCode.BUSINESS_RULE_VIOLATION.getDefaultMessage());
+            throw new ForbiddenException();
         Product product = productRepository.findById(id)
                         .orElseThrow(() -> new ResourceNotFoundException(ErrorCode.RESOURCE_NOT_FOUND.getDefaultMessage()));
         productRepository.delete(product);

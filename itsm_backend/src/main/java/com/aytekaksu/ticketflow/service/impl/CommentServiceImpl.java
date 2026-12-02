@@ -5,14 +5,14 @@ import com.aytekaksu.ticketflow.dto.response.CommentResponse;
 import com.aytekaksu.ticketflow.entity.Comment;
 import com.aytekaksu.ticketflow.entity.Ticket;
 import com.aytekaksu.ticketflow.entity.User;
-import com.aytekaksu.ticketflow.exception.BusinessRuleViolationException;
 import com.aytekaksu.ticketflow.exception.ErrorCode;
+import com.aytekaksu.ticketflow.exception.ForbiddenException;
 import com.aytekaksu.ticketflow.exception.ResourceNotFoundException;
 import com.aytekaksu.ticketflow.exception.ValidationException;
 import com.aytekaksu.ticketflow.mapper.CommentMapper;
 import com.aytekaksu.ticketflow.repository.CommentRepository;
-import com.aytekaksu.ticketflow.repository.TicketRepository;
 import com.aytekaksu.ticketflow.service.CommentService;
+import com.aytekaksu.ticketflow.service.TicketAccessService;
 import com.aytekaksu.ticketflow.service.UserService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.log4j.Log4j2;
@@ -26,14 +26,14 @@ import java.util.List;
 @Service
 public class CommentServiceImpl implements CommentService {
     private final CommentRepository commentRepository;
-    private final TicketRepository ticketRepository;
     private final CommentMapper commentMapper;
     private final UserService userService;
-
+    private final TicketAccessService ticketAccessService;
 
     @Override
     @Transactional(readOnly = true)
     public List<CommentResponse> getCommentsByTicketUuid(String uuid) {
+        ticketAccessService.getAccessibleTicket(uuid);
         User currentUser = userService.getCurrentUser();
         var allComments = commentRepository.findByTicketUuidOrderByCreatedAtDesc(uuid);
         if(currentUser.getRole() == User.Role.ITSM_USER){
@@ -55,8 +55,7 @@ public class CommentServiceImpl implements CommentService {
             throw new ValidationException(ErrorCode.VALIDATION_ERROR.getDefaultMessage());
         }
 
-        Ticket ticket = ticketRepository.findByUuid(uuid)
-                .orElseThrow(() -> new ResourceNotFoundException(ErrorCode.RESOURCE_NOT_FOUND.getDefaultMessage()));
+        Ticket ticket = ticketAccessService.getAccessibleTicket(uuid);
 
         User currentUser = userService.getCurrentUser();
 
@@ -89,7 +88,7 @@ public class CommentServiceImpl implements CommentService {
         if (!isAdmin && !isOwner) {
             log.warn("UNAUTHORIZED DELETING ACTION: User {} (ID: {}), Comment ID: {} tried to delete!",
                     currentUser.getFullName(), currentUser.getId(), commentId);
-            throw new BusinessRuleViolationException("You can delete comment is your comment or you're admin!");
+            throw new ForbiddenException("Sadece kendi yorumunuzu silebilirsiniz (Admin tüm yorumları silebilir).");
         }
         log.info("Comment Deleted: User {} (ID: {}), Ticket #{} üzerindeki Yorum #{} değerini sildi.",
                 currentUser.getFullName(), currentUser.getId(), comment.getTicket().getId(), commentId);
