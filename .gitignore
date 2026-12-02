@@ -1,0 +1,38 @@
+# --- Secrets / environment ---
+.env
+.env.*
+!.env.example
+
+# --- Uploaded attachments (runtime data) ---
+uploads/
+
+# --- Private documents ---
+*.pdf
+
+# --- Java / Maven ---
+target/
+*.class
+*.jar
+!.mvn/wrapper/maven-wrapper.jar
+
+# --- Node / Vite ---
+node_modules/
+dist/
+dist-ssr/
+*.local
+
+# --- Logs ---
+logs/
+*.log
+
+# --- IDE / OS ---
+.idea/
+*.iml
+*.iws
+*.ipr
+.vscode/
+.DS_Store
+Thumbs.db
+
+# --- Local notes ---
+WORKLOG.md
