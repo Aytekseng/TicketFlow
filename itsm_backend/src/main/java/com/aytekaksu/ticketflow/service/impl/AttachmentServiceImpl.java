@@ -137,11 +137,9 @@ public class AttachmentServiceImpl implements AttachmentService {
 
     @Override
     public void deleteAttachment(Long attachmentId) {
+        // Admin-only: enforced by @PreAuthorize on the controller
         Attachment attachment = findAccessibleAttachment(attachmentId);
-
         User currentUser = userService.getCurrentUser();
-        if (currentUser.getRole() != User.Role.ITSM_ADMIN)
-            throw new ForbiddenException("Dosyaları sadece yöneticiler (Admin) silebilir.");
 
         Path path = Paths.get(attachment.getFilePath()).toAbsolutePath().normalize();
         attachmentRepository.delete(attachment);

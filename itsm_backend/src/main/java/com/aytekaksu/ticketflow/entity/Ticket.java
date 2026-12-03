@@ -85,5 +85,5 @@ public class Ticket {
     private List<Attachment> attachments;
 
     public enum Priority{ LOW,MEDIUM,HIGH }
-    public enum Status{ NEW, IN_PROGRESS, WAITING_FOR_CUSTOMER,RESOLVED,CLOSED }
+    public enum Status{ NEW, IN_PROGRESS, WAITING_FOR_CUSTOMER, RESOLVED, CLOSED, CANCELLED }
 }

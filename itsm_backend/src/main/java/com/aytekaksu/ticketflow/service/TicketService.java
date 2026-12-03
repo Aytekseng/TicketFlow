@@ -13,4 +13,5 @@ public interface TicketService {
     TicketResponse updateTicket(String uuid, UpdateTicketRequest request);
     TicketResponse assignTicket(String uuid, Long agentId);
     TicketResponse claimTicket(String uuid);
+    TicketResponse cancelTicket(String uuid);
 }

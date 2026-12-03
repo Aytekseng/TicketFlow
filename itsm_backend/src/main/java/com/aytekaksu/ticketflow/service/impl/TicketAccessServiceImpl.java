@@ -1,5 +1,6 @@
 package com.aytekaksu.ticketflow.service.impl;
 
+import com.aytekaksu.ticketflow.config.SecurityUtilsConfig;
 import com.aytekaksu.ticketflow.entity.Ticket;
 import com.aytekaksu.ticketflow.entity.User;
 import com.aytekaksu.ticketflow.exception.ForbiddenException;
@@ -28,20 +29,17 @@ public class TicketAccessServiceImpl implements TicketAccessService {
 
     @Override
     public void checkAccess(Ticket ticket, User user) {
-        if (isStaff(user))
+        if (SecurityUtilsConfig.isStaff())
             return;
 
-        boolean isOwner = ticket.getCreatedBy() != null && ticket.getCreatedBy().getId().equals(user.getId());
-        if (!isOwner) {
+        if (!isOwner(ticket, user)) {
             log.warn("Unauthorized ticket access attempt. User ID: {}, Ticket UUID: {}", user.getId(), ticket.getUuid());
             throw new ForbiddenException("Bu bilete erişim yetkiniz yok!");
         }
     }
 
     @Override
-    public boolean isStaff(User user) {
-        return user.getRole() == User.Role.ITSM_AGENT
-                || user.getRole() == User.Role.ITSM_MANAGER
-                || user.getRole() == User.Role.ITSM_ADMIN;
+    public boolean isOwner(Ticket ticket, User user) {
+        return ticket.getCreatedBy() != null && ticket.getCreatedBy().getId().equals(user.getId());
     }
 }

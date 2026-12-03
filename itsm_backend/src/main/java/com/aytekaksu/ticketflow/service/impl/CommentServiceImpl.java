@@ -1,5 +1,6 @@
 package com.aytekaksu.ticketflow.service.impl;
 
+import com.aytekaksu.ticketflow.config.SecurityUtilsConfig;
 import com.aytekaksu.ticketflow.dto.request.CommentRequest;
 import com.aytekaksu.ticketflow.dto.response.CommentResponse;
 import com.aytekaksu.ticketflow.entity.Comment;
@@ -34,16 +35,12 @@ public class CommentServiceImpl implements CommentService {
     @Transactional(readOnly = true)
     public List<CommentResponse> getCommentsByTicketUuid(String uuid) {
         ticketAccessService.getAccessibleTicket(uuid);
-        User currentUser = userService.getCurrentUser();
         var allComments = commentRepository.findByTicketUuidOrderByCreatedAtDesc(uuid);
-        if(currentUser.getRole() == User.Role.ITSM_USER){
-            return allComments.stream()
-                    .filter(comment -> comment.getType() == Comment.CommentType.EXTERNAL)
-                    .map(commentMapper::toResponse)
-                    .toList();
-        }
 
+        // Internal notes are visible to support staff only
+        boolean staff = SecurityUtilsConfig.isStaff();
         return allComments.stream()
+                .filter(comment -> staff || comment.getType() == Comment.CommentType.EXTERNAL)
                 .map(commentMapper::toResponse)
                 .toList();
     }
@@ -56,13 +53,12 @@ public class CommentServiceImpl implements CommentService {
         }
 
         Ticket ticket = ticketAccessService.getAccessibleTicket(uuid);
-
         User currentUser = userService.getCurrentUser();
 
-        Comment.CommentType type = Comment.CommentType.EXTERNAL;
-        if(currentUser.getRole() == User.Role.ITSM_USER || request.isInternal()){
-            type = Comment.CommentType.INTERNAL;
-        }
+        // Standard users always write external (customer-visible) comments.
+        // Only support staff can mark a comment as an internal note.
+        boolean internal = SecurityUtilsConfig.isStaff() && Boolean.TRUE.equals(request.isInternal());
+        Comment.CommentType type = internal ? Comment.CommentType.INTERNAL : Comment.CommentType.EXTERNAL;
 
         Comment comment = new Comment();
         comment.setContent(request.content());
@@ -71,7 +67,7 @@ public class CommentServiceImpl implements CommentService {
         comment.setUser(currentUser);
 
         Comment savedComment = commentRepository.save(comment);
-        log.info("Ticket comment has been saved.");
+        log.info("Ticket comment has been saved. Ticket UUID: {}, Type: {}", uuid, type);
 
         return commentMapper.toResponse(savedComment);
     }
@@ -79,19 +75,18 @@ public class CommentServiceImpl implements CommentService {
     @Override
     public void deleteComment(Long commentId) {
         Comment comment = commentRepository.findById(commentId)
-                .orElseThrow(() -> new ResourceNotFoundException("Comment could not be found!"));
+                .orElseThrow(() -> new ResourceNotFoundException("Yorum bulunamadı!"));
         User currentUser = userService.getCurrentUser();
 
-        boolean isAdmin = currentUser.getRole() == User.Role.ITSM_ADMIN;
+        boolean isAdmin = SecurityUtilsConfig.isAdmin();
         boolean isOwner = comment.getUser().getId().equals(currentUser.getId());
 
         if (!isAdmin && !isOwner) {
-            log.warn("UNAUTHORIZED DELETING ACTION: User {} (ID: {}), Comment ID: {} tried to delete!",
-                    currentUser.getFullName(), currentUser.getId(), commentId);
+            log.warn("Unauthorized comment delete attempt. User ID: {}, Comment ID: {}", currentUser.getId(), commentId);
             throw new ForbiddenException("Sadece kendi yorumunuzu silebilirsiniz (Admin tüm yorumları silebilir).");
         }
-        log.info("Comment Deleted: User {} (ID: {}), Ticket #{} üzerindeki Yorum #{} değerini sildi.",
-                currentUser.getFullName(), currentUser.getId(), comment.getTicket().getId(), commentId);
+        log.info("Comment deleted. User ID: {}, Ticket ID: {}, Comment ID: {}",
+                currentUser.getId(), comment.getTicket().getId(), commentId);
         commentRepository.delete(comment);
     }
 }

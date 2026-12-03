@@ -13,7 +13,6 @@ import com.aytekaksu.ticketflow.service.TicketService;
 import com.aytekaksu.ticketflow.service.WorklogService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
-import org.apache.http.protocol.HTTP;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -55,6 +54,13 @@ public class TicketController {
         if(uuid.isEmpty())
             return new ResponseEntity<>(HttpStatus.BAD_REQUEST);
         return new ResponseEntity<>(ApiResponse.success(ticketService.updateTicket(uuid,request),"Bilet başarıyla güncellendi, ID: " + uuid),HttpStatus.OK);
+    }
+
+    // Soft delete: the ticket stays in the database with status CANCELLED (owner or admin only, checked in the service)
+    @PreAuthorize("hasAnyRole('ITSM_USER', 'ITSM_AGENT', 'ITSM_MANAGER', 'ITSM_ADMIN')")
+    @PutMapping("/{uuid}/cancel")
+    public ResponseEntity<ApiResponse<TicketResponse>> cancelTicket(@PathVariable String uuid){
+        return ResponseEntity.ok(ApiResponse.success(ticketService.cancelTicket(uuid),"Bilet iptal edildi, ID: " + uuid));
     }
 
     @PreAuthorize("hasAnyRole('ITSM_USER', 'ITSM_AGENT', 'ITSM_MANAGER', 'ITSM_ADMIN')")

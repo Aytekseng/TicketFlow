@@ -6,7 +6,6 @@ import com.aytekaksu.ticketflow.entity.Ticket;
 import com.aytekaksu.ticketflow.entity.User;
 import com.aytekaksu.ticketflow.entity.Worklog;
 import com.aytekaksu.ticketflow.exception.ErrorCode;
-import com.aytekaksu.ticketflow.exception.ForbiddenException;
 import com.aytekaksu.ticketflow.exception.ValidationException;
 import com.aytekaksu.ticketflow.mapper.WorklogMapper;
 import com.aytekaksu.ticketflow.repository.WorklogRepository;
@@ -34,8 +33,7 @@ public class WorklogServiceImpl implements WorklogService {
         if(uuid.isEmpty())
             throw new ValidationException(ErrorCode.VALIDATION_ERROR.getDefaultMessage());
 
-        User currentUser = userService.getCurrentUser();
-        requireStaff(currentUser);
+        // Staff-only: enforced by @PreAuthorize on the controller
         ticketAccessService.getAccessibleTicket(uuid);
 
         return worklogRepository.findWorklogsByTicketUuid(uuid).stream().map(worklogMapper::toResponse).toList();
@@ -47,8 +45,6 @@ public class WorklogServiceImpl implements WorklogService {
             throw new ValidationException(ErrorCode.VALIDATION_ERROR.getDefaultMessage());
         }
         User currentUser = userService.getCurrentUser();
-        requireStaff(currentUser);
-
         Ticket existingTicket = ticketAccessService.getAccessibleTicket(uuid);
 
         Worklog worklog = worklogMapper.toEntity(request);
@@ -60,12 +56,5 @@ public class WorklogServiceImpl implements WorklogService {
         log.info("Worklog has been added. Id: {}, Added by: {}.", worklog.getId(),currentUser.getFullName());
 
         return worklogMapper.toResponse(savedWorklog);
-    }
-
-    private void requireStaff(User user){
-        if(!ticketAccessService.isStaff(user)){
-            log.warn("Unauthorized worklog action. User keycloak Id: {}", user.getKeycloakId());
-            throw new ForbiddenException("Efor kayıtlarına sadece destek personeli erişebilir.");
-        }
     }
 }

@@ -6,9 +6,9 @@ import com.aytekaksu.ticketflow.dto.request.UpdateTicketRequest;
 import com.aytekaksu.ticketflow.dto.response.TicketResponse;
 import com.aytekaksu.ticketflow.entity.Product;
 import com.aytekaksu.ticketflow.entity.Ticket;
+import com.aytekaksu.ticketflow.entity.Ticket.Status;
 import com.aytekaksu.ticketflow.entity.User;
 import com.aytekaksu.ticketflow.exception.BusinessRuleViolationException;
-import com.aytekaksu.ticketflow.exception.ErrorCode;
 import com.aytekaksu.ticketflow.exception.ForbiddenException;
 import com.aytekaksu.ticketflow.exception.ResourceNotFoundException;
 import com.aytekaksu.ticketflow.exception.ValidationException;
@@ -27,7 +27,10 @@ import org.kie.api.runtime.KieSession;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
+import java.util.EnumSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 @Log4j2
 @RequiredArgsConstructor
@@ -41,19 +44,29 @@ public class TicketServiceImpl implements TicketService {
     private final KieContainer kieContainer;
     private final TicketAccessService ticketAccessService;
 
+    /**
+     * Allowed manual status changes via the update endpoint.
+     * NEW leaves only through assignment (claim/assign -> IN_PROGRESS) or the cancel endpoint.
+     * CLOSED and CANCELLED are final.
+     */
+    private static final Map<Status, Set<Status>> ALLOWED_TRANSITIONS = Map.of(
+            Status.NEW, EnumSet.noneOf(Status.class),
+            Status.IN_PROGRESS, EnumSet.of(Status.WAITING_FOR_CUSTOMER, Status.RESOLVED),
+            Status.WAITING_FOR_CUSTOMER, EnumSet.of(Status.IN_PROGRESS, Status.RESOLVED),
+            Status.RESOLVED, EnumSet.of(Status.CLOSED),
+            Status.CLOSED, EnumSet.noneOf(Status.class),
+            Status.CANCELLED, EnumSet.noneOf(Status.class)
+    );
+
+    private static final Set<Status> FINAL_STATUSES = EnumSet.of(Status.CLOSED, Status.CANCELLED);
+
     @Override
     public List<TicketResponse> getAllTickets() {
-        if (SecurityUtilsConfig.hasRole("ITSM_ADMIN") ||
-                SecurityUtilsConfig.hasRole("ITSM_MANAGER") ||
-                SecurityUtilsConfig.hasRole("ITSM_AGENT"))
-        {
+        if (SecurityUtilsConfig.isStaff())
             return ticketRepository.findAll().stream().map(ticketMapper::toResponse).toList();
-        }
-        else{
-            String currentUserId = SecurityUtilsConfig.getCurrentUserKeycloakId();
-            return ticketRepository.findByCreatedByKeycloakId(currentUserId).stream().map(ticketMapper::toResponse).toList();
-        }
 
+        String currentUserId = SecurityUtilsConfig.getCurrentUserKeycloakId();
+        return ticketRepository.findByCreatedByKeycloakId(currentUserId).stream().map(ticketMapper::toResponse).toList();
     }
 
     @Override
@@ -65,19 +78,13 @@ public class TicketServiceImpl implements TicketService {
     @Transactional
     public TicketResponse createTicket(CreateTicketRequest request) {
         Ticket newTicket = ticketMapper.toEntity(request);
+        newTicket.setStatus(Status.NEW);
 
-        newTicket.setStatus(Ticket.Status.NEW);
-
-        String currentUserId = SecurityUtilsConfig.getCurrentUserKeycloakId();
-        User currentUser = userRepository.findByKeycloakId(currentUserId)
-                .orElseThrow(() -> new ResourceNotFoundException("Kullanıcı bulunamadı! ID: " + currentUserId));
+        User currentUser = userService.getCurrentUser();
         newTicket.setCreatedBy(currentUser);
 
-        if(request.productId() != null){
-            Product currentProduct = productRepository.findById(request.productId())
-                    .orElseThrow(() -> new ResourceNotFoundException("Ürün bulunamadı! ID: " + request.productId()));
-            newTicket.setProduct(currentProduct);
-        }
+        if(request.productId() != null)
+            newTicket.setProduct(findProductUsableBy(request.productId(), currentUser));
 
         newTicket.setCreatedAt(LocalDateTime.now());
         fireRules(newTicket);
@@ -91,86 +98,126 @@ public class TicketServiceImpl implements TicketService {
         if(uuid.isEmpty())
             throw new ValidationException("ID boş olamaz!");
 
-        Ticket currentTicket = ticketAccessService.getAccessibleTicket(uuid);
+        Ticket ticket = ticketAccessService.getAccessibleTicket(uuid);
         User currentUser = userService.getCurrentUser();
 
-        if(currentTicket.getStatus() == Ticket.Status.RESOLVED || currentTicket.getStatus() == Ticket.Status.CLOSED)
-            throw new BusinessRuleViolationException("Kapalı veya çözülmüş bir ticket güncellenemez!");
+        if(FINAL_STATUSES.contains(ticket.getStatus()))
+            throw new BusinessRuleViolationException("Kapalı veya iptal edilmiş bir bilet üzerinde değişiklik yapılamaz! Bilet ID: " + uuid);
 
-        if(currentUser.getRole() == User.Role.ITSM_USER){
-            Long assignedAgentId = (currentTicket.getAssignedTo() != null)
-                    ? currentTicket.getAssignedTo().getId()
-                    : null;
+        // Every user with access may edit title and description
+        ticket.setTitle(request.title());
+        ticket.setDescription(request.description());
 
-            request = new UpdateTicketRequest(
-                    request.title(),
-                    currentTicket.getPriority(),
-                    currentTicket.getStatus(),
-                    request.description(),
-                    assignedAgentId,
-                    request.productId()
-            );
+        // Priority and status are managed by support staff only; standard users' values are ignored
+        if(SecurityUtilsConfig.isStaff()){
+            if(request.priority() != null)
+                ticket.setPriority(request.priority());
+
+            if(request.status() != null && request.status() != ticket.getStatus()){
+                validateTransition(ticket, request.status());
+                log.info("Ticket status changed. UUID: {}, {} -> {}, By user ID: {}", uuid, ticket.getStatus(), request.status(), currentUser.getId());
+                ticket.setStatus(request.status());
+            }
         }
 
-        ticketMapper.updateTicketFromRequest(request,currentTicket);
+        // Assignment is done only via the claim/assign endpoints; request.assignedToId() is intentionally ignored here
+        if(request.productId() != null)
+            ticket.setProduct(findProductUsableBy(request.productId(), currentUser));
 
-        if(request.productId() != null){
-            Product product = productRepository.findById(request.productId())
-                    .orElseThrow(()-> new ResourceNotFoundException(ErrorCode.RESOURCE_NOT_FOUND.getDefaultMessage()));
-            currentTicket.setProduct(product);
-        }
-
-        return ticketMapper.toResponse(ticketRepository.save(currentTicket));
+        return ticketMapper.toResponse(ticketRepository.save(ticket));
     }
 
     @Override
     @Transactional
     public TicketResponse assignTicket(String uuid, Long agentId) {
         User currentUser = userService.getCurrentUser();
-        if(currentUser.getRole() != User.Role.ITSM_MANAGER)
-            throw new ForbiddenException("Bilet atamasını sadece yöneticiler yapabilir.");
 
-        Ticket currentTicket = ticketRepository.findByUuid(uuid)
+        Ticket ticket = ticketRepository.findByUuid(uuid)
                 .orElseThrow(() -> new ResourceNotFoundException("Bilet bulunamadı! ID: " + uuid));
 
-        if(isFinalStatus(currentTicket.getStatus()))
-            throw new BusinessRuleViolationException("Kapalı veya çözülmüş bir bilet atanamaz! Bilet ID: " + uuid);
+        if(FINAL_STATUSES.contains(ticket.getStatus()) || ticket.getStatus() == Status.RESOLVED)
+            throw new BusinessRuleViolationException("Kapalı, çözülmüş veya iptal edilmiş bir bilet atanamaz! Bilet ID: " + uuid);
 
         User agent = userRepository.findById(agentId)
                 .orElseThrow(() -> new ResourceNotFoundException("Destek uzmanı bulunamadı! ID: " + agentId));
 
+        // The target user's role can only be read from our database (their token is not available)
         if(agent.getRole() != User.Role.ITSM_AGENT)
             throw new ValidationException("Bilet sadece destek uzmanı (ITSM_AGENT) rolündeki bir kullanıcıya atanabilir.");
 
-        currentTicket.setAssignedTo(agent);
-        fireRules(currentTicket);
+        ticket.setAssignedTo(agent);
+        fireRules(ticket);
 
         log.info("Ticket assigned. Ticket UUID: {}, Agent ID: {}, Assigned by: {}", uuid, agentId, currentUser.getId());
-        return ticketMapper.toResponse(ticketRepository.save(currentTicket));
+        return ticketMapper.toResponse(ticketRepository.save(ticket));
     }
 
     @Override
     @Transactional
     public TicketResponse claimTicket(String uuid) {
         User currentUser = userService.getCurrentUser();
-        if(currentUser.getRole() != User.Role.ITSM_AGENT)
-            throw new ForbiddenException("Havuzdan bilet alma işlemini sadece destek uzmanları yapabilir.");
 
-        Ticket currentTicket = ticketRepository.findByUuid(uuid)
+        Ticket ticket = ticketRepository.findByUuid(uuid)
                 .orElseThrow(() -> new ResourceNotFoundException("Bilet bulunamadı! ID: " + uuid));
 
-        if(currentTicket.getStatus() != Ticket.Status.NEW || currentTicket.getAssignedTo() != null)
+        if(ticket.getStatus() != Status.NEW || ticket.getAssignedTo() != null)
             throw new BusinessRuleViolationException("Bu bilet havuzda değil: Sadece 'NEW' durumundaki ve kimseye atanmamış biletler üstlenilebilir.");
 
-        currentTicket.setAssignedTo(currentUser);
-        fireRules(currentTicket);
+        ticket.setAssignedTo(currentUser);
+        fireRules(ticket);
 
         log.info("Ticket claimed. Ticket UUID: {}, Agent ID: {}", uuid, currentUser.getId());
-        return ticketMapper.toResponse(ticketRepository.save(currentTicket));
+        return ticketMapper.toResponse(ticketRepository.save(ticket));
     }
 
-    private boolean isFinalStatus(Ticket.Status status){
-        return status == Ticket.Status.RESOLVED || status == Ticket.Status.CLOSED;
+    @Override
+    @Transactional
+    public TicketResponse cancelTicket(String uuid) {
+        Ticket ticket = ticketAccessService.getAccessibleTicket(uuid);
+        User currentUser = userService.getCurrentUser();
+
+        if(!ticketAccessService.isOwner(ticket, currentUser) && !SecurityUtilsConfig.isAdmin())
+            throw new ForbiddenException("Bileti sadece oluşturan kişi veya admin iptal edebilir.");
+
+        if(FINAL_STATUSES.contains(ticket.getStatus()) || ticket.getStatus() == Status.RESOLVED)
+            throw new BusinessRuleViolationException("Çözülmüş, kapalı veya zaten iptal edilmiş bir bilet iptal edilemez! Bilet ID: " + uuid);
+
+        Status previousStatus = ticket.getStatus();
+        ticket.setStatus(Status.CANCELLED);
+
+        // Soft delete: the record is kept for traceability (Kafka audit event will be added with the integrations)
+        log.info("AUDIT: Ticket cancelled. UUID: {}, Previous status: {}, Cancelled by user ID: {}", uuid, previousStatus, currentUser.getId());
+        return ticketMapper.toResponse(ticketRepository.save(ticket));
+    }
+
+    private void validateTransition(Ticket ticket, Status target){
+        Status current = ticket.getStatus();
+
+        if(target == Status.CANCELLED)
+            throw new BusinessRuleViolationException("Bilet iptali için iptal işlemini kullanın.");
+
+        if(!ALLOWED_TRANSITIONS.getOrDefault(current, Set.of()).contains(target)){
+            String hint = current == Status.NEW
+                    ? " Yeni bir bilet önce bir destek uzmanına atanmalıdır."
+                    : " İzin verilen geçişler: " + ALLOWED_TRANSITIONS.get(current);
+            throw new BusinessRuleViolationException("Geçersiz durum geçişi: " + current + " -> " + target + "." + hint);
+        }
+
+        if(target == Status.IN_PROGRESS && ticket.getAssignedTo() == null)
+            throw new BusinessRuleViolationException("Atanmış bir destek uzmanı olmadan bilet 'IN_PROGRESS' durumuna alınamaz.");
+    }
+
+    /** Standard users may only link products assigned to them; staff may link any product. */
+    private Product findProductUsableBy(Long productId, User user){
+        Product product = productRepository.findById(productId)
+                .orElseThrow(() -> new ResourceNotFoundException("Ürün bulunamadı! ID: " + productId));
+
+        if(!SecurityUtilsConfig.isStaff()){
+            boolean ownsProduct = product.getOwner() != null && product.getOwner().getId().equals(user.getId());
+            if(!ownsProduct)
+                throw new ForbiddenException("Sadece size zimmetli bir ürünü bilete bağlayabilirsiniz.");
+        }
+        return product;
     }
 
     private void fireRules(Ticket ticket){

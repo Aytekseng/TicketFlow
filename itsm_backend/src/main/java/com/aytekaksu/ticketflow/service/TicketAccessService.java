@@ -4,9 +4,9 @@ import com.aytekaksu.ticketflow.entity.Ticket;
 import com.aytekaksu.ticketflow.entity.User;
 
 /**
- * Single place that decides whether the current user may access a ticket.
- * Standard users (ITSM_USER) may only access tickets they created;
- * staff roles (AGENT, MANAGER, ADMIN) may access all tickets.
+ * Single place that decides whether the current user may access a ticket (ownership check).
+ * Standard users may only access tickets they created; support staff (AGENT, MANAGER, ADMIN,
+ * read from the JWT) may access all tickets.
  */
 public interface TicketAccessService {
 
@@ -16,5 +16,6 @@ public interface TicketAccessService {
     /** Verifies the given user can access the given ticket, throws 403 otherwise. */
     void checkAccess(Ticket ticket, User user);
 
-    boolean isStaff(User user);
+    /** True if the given user created the ticket. */
+    boolean isOwner(Ticket ticket, User user);
 }

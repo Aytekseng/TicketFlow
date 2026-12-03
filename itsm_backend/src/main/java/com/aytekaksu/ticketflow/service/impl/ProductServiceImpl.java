@@ -1,5 +1,6 @@
 package com.aytekaksu.ticketflow.service.impl;
 
+import com.aytekaksu.ticketflow.config.SecurityUtilsConfig;
 import com.aytekaksu.ticketflow.dto.request.ProductRequest;
 import com.aytekaksu.ticketflow.dto.response.ProductResponse;
 import com.aytekaksu.ticketflow.entity.Product;
@@ -27,8 +28,9 @@ public class ProductServiceImpl implements ProductService {
 
     @Override
     public List<ProductResponse> getAllProducts() {
-        User currentUser = userService.getCurrentUser();
-        if(currentUser.getRole() == User.Role.ITSM_USER){
+        // Standard users only see products assigned to them; staff see the whole inventory
+        if(!SecurityUtilsConfig.isStaff()){
+            User currentUser = userService.getCurrentUser();
             return productRepository.findAllByOwnerId(currentUser.getId()).stream().map(productMapper::toResponse).toList();
         }
         return productRepository.findAll().stream().map(productMapper::toResponse).toList();
@@ -42,16 +44,12 @@ public class ProductServiceImpl implements ProductService {
         Product product = productRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException(ErrorCode.RESOURCE_NOT_FOUND.getDefaultMessage()));
 
-        User currentUser = userService.getCurrentUser();
-
-        if(currentUser.getRole() == User.Role.ITSM_USER){
-            if(product.getOwner() == null){
-                log.warn("Unauthorized action. User keycloak Id: {}",currentUser.getKeycloakId());
-                throw new ForbiddenException();
-            }
-            else if(!product.getOwner().getId().equals(currentUser.getId())){
-                log.warn("Unauthorized action. User keycloak Id: {}",currentUser.getKeycloakId());
-                throw new ForbiddenException();
+        if(!SecurityUtilsConfig.isStaff()){
+            User currentUser = userService.getCurrentUser();
+            boolean ownsProduct = product.getOwner() != null && product.getOwner().getId().equals(currentUser.getId());
+            if(!ownsProduct){
+                log.warn("Unauthorized product access attempt. User ID: {}, Product ID: {}", currentUser.getId(), id);
+                throw new ForbiddenException("Bu ürünü görüntüleme yetkiniz yok.");
             }
         }
 
@@ -64,13 +62,7 @@ public class ProductServiceImpl implements ProductService {
             throw new ValidationException(ErrorCode.VALIDATION_ERROR.getDefaultMessage());
         }
 
-        User currentUser = userService.getCurrentUser();
-
-        if(currentUser.getRole() == User.Role.ITSM_USER){
-            log.warn("Unauthorized action. User keycloak Id: {}",currentUser.getKeycloakId());
-            throw new ForbiddenException();
-        }
-
+        // Admin-only: enforced by @PreAuthorize on the controller
         if(productRepository.findBySerialNumber(request.serialNumber()).isPresent())
             throw new ResourceAlreadyExistsException(ErrorCode.RESOURCE_ALREADY_EXISTS.getDefaultMessage());
 
@@ -92,11 +84,6 @@ public class ProductServiceImpl implements ProductService {
     public ProductResponse updateProduct(Long id, ProductRequest request) {
         if(id == null || id == 0 || request == null)
             throw new ValidationException(ErrorCode.VALIDATION_ERROR.getDefaultMessage());
-        User currentUser = userService.getCurrentUser();
-        if(currentUser.getRole() == User.Role.ITSM_USER){
-            log.warn("Unauthorized action. User keycloak Id: {}",currentUser.getKeycloakId());
-            throw new ForbiddenException();
-        }
 
         Product existingProduct = productRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException(ErrorCode.RESOURCE_NOT_FOUND.getDefaultMessage()));
@@ -124,9 +111,6 @@ public class ProductServiceImpl implements ProductService {
     public void deleteProduct(Long id) {
         if(id == null || id == 0)
             throw new ValidationException(ErrorCode.VALIDATION_ERROR.getDefaultMessage());
-        User currentUser = userService.getCurrentUser();
-        if(currentUser.getRole() == User.Role.ITSM_USER)
-            throw new ForbiddenException();
         Product product = productRepository.findById(id)
                         .orElseThrow(() -> new ResourceNotFoundException(ErrorCode.RESOURCE_NOT_FOUND.getDefaultMessage()));
         productRepository.delete(product);
