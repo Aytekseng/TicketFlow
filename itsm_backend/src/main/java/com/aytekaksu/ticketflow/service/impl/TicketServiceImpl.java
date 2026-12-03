@@ -110,19 +110,23 @@ public class TicketServiceImpl implements TicketService {
 
         // Priority and status are managed by support staff only; standard users' values are ignored
         if(SecurityUtilsConfig.isStaff()){
-            if(request.priority() != null)
+            if(request.priority() != null && request.priority() != ticket.getPriority()){
                 ticket.setPriority(request.priority());
+                recalculateSla(ticket);
+            }
 
             if(request.status() != null && request.status() != ticket.getStatus()){
                 validateTransition(ticket, request.status());
                 log.info("Ticket status changed. UUID: {}, {} -> {}, By user ID: {}", uuid, ticket.getStatus(), request.status(), currentUser.getId());
                 ticket.setStatus(request.status());
+                if(request.status() == Status.RESOLVED)
+                    ticket.setResolvedAt(LocalDateTime.now());
             }
         }
 
         // Assignment is done only via the claim/assign endpoints; request.assignedToId() is intentionally ignored here
-        if(request.productId() != null)
-            ticket.setProduct(findProductUsableBy(request.productId(), currentUser));
+        // The form always sends the full state, so a null productId means "no product"
+        ticket.setProduct(resolveProduct(ticket, request.productId(), currentUser));
 
         return ticketMapper.toResponse(ticketRepository.save(ticket));
     }
@@ -145,6 +149,9 @@ public class TicketServiceImpl implements TicketService {
         if(agent.getRole() != User.Role.ITSM_AGENT)
             throw new ValidationException("Bilet sadece destek uzmanı (ITSM_AGENT) rolündeki bir kullanıcıya atanabilir.");
 
+        if(!agent.isAvailable())
+            throw new BusinessRuleViolationException("Bu destek uzmanı şu an müsait değil; bilet atanamaz. Uzman: " + agent.getFullName());
+
         ticket.setAssignedTo(agent);
         fireRules(ticket);
 
@@ -162,6 +169,9 @@ public class TicketServiceImpl implements TicketService {
 
         if(ticket.getStatus() != Status.NEW || ticket.getAssignedTo() != null)
             throw new BusinessRuleViolationException("Bu bilet havuzda değil: Sadece 'NEW' durumundaki ve kimseye atanmamış biletler üstlenilebilir.");
+
+        if(!currentUser.isAvailable())
+            throw new BusinessRuleViolationException("Müsait olmadığınız için havuzdan bilet alamazsınız. Durumunuzu Profil sayfasından değiştirebilirsiniz.");
 
         ticket.setAssignedTo(currentUser);
         fireRules(ticket);
@@ -207,6 +217,21 @@ public class TicketServiceImpl implements TicketService {
             throw new BusinessRuleViolationException("Atanmış bir destek uzmanı olmadan bilet 'IN_PROGRESS' durumuna alınamaz.");
     }
 
+    /** Keeps the already linked product without re-checking ownership; null removes it. */
+    private Product resolveProduct(Ticket ticket, Long productId, User user){
+        if(productId == null)
+            return null;
+        if(ticket.getProduct() != null && productId.equals(ticket.getProduct().getId()))
+            return ticket.getProduct();
+        return findProductUsableBy(productId, user);
+    }
+
+    /** The SLA target is counted from the creation time, so a priority change moves it accordingly. */
+    private void recalculateSla(Ticket ticket){
+        ticket.setSlaTargetDate(null);
+        fireRules(ticket);
+    }
+
     /** Standard users may only link products assigned to them; staff may link any product. */
     private Product findProductUsableBy(Long productId, User user){
         Product product = productRepository.findById(productId)
@@ -224,7 +249,9 @@ public class TicketServiceImpl implements TicketService {
         KieSession kieSession = kieContainer.newKieSession();
         try {
             kieSession.insert(ticket);
-            kieSession.fireAllRules();
+            int fired = kieSession.fireAllRules();
+            log.info("Business rules applied. Ticket UUID: {}, Rules fired: {}, Priority: {}, Status: {}, SLA target: {}",
+                    ticket.getUuid(), fired, ticket.getPriority(), ticket.getStatus(), ticket.getSlaTargetDate());
         } finally {
             kieSession.dispose();
         }

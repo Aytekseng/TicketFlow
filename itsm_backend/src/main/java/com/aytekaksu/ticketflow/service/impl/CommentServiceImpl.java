@@ -6,6 +6,7 @@ import com.aytekaksu.ticketflow.dto.response.CommentResponse;
 import com.aytekaksu.ticketflow.entity.Comment;
 import com.aytekaksu.ticketflow.entity.Ticket;
 import com.aytekaksu.ticketflow.entity.User;
+import com.aytekaksu.ticketflow.exception.BusinessRuleViolationException;
 import com.aytekaksu.ticketflow.exception.ErrorCode;
 import com.aytekaksu.ticketflow.exception.ForbiddenException;
 import com.aytekaksu.ticketflow.exception.ResourceNotFoundException;
@@ -54,6 +55,9 @@ public class CommentServiceImpl implements CommentService {
 
         Ticket ticket = ticketAccessService.getAccessibleTicket(uuid);
         User currentUser = userService.getCurrentUser();
+
+        if(ticket.isFinalStatus())
+            throw new BusinessRuleViolationException("Kapalı veya iptal edilmiş bir bilete yorum eklenemez! Bilet ID: " + uuid);
 
         // Standard users always write external (customer-visible) comments.
         // Only support staff can mark a comment as an internal note.

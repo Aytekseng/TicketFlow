@@ -5,6 +5,7 @@ import com.aytekaksu.ticketflow.dto.response.WorklogResponse;
 import com.aytekaksu.ticketflow.entity.Ticket;
 import com.aytekaksu.ticketflow.entity.User;
 import com.aytekaksu.ticketflow.entity.Worklog;
+import com.aytekaksu.ticketflow.exception.BusinessRuleViolationException;
 import com.aytekaksu.ticketflow.exception.ErrorCode;
 import com.aytekaksu.ticketflow.exception.ValidationException;
 import com.aytekaksu.ticketflow.mapper.WorklogMapper;
@@ -46,6 +47,9 @@ public class WorklogServiceImpl implements WorklogService {
         }
         User currentUser = userService.getCurrentUser();
         Ticket existingTicket = ticketAccessService.getAccessibleTicket(uuid);
+
+        if(existingTicket.isFinalStatus())
+            throw new BusinessRuleViolationException("Kapalı veya iptal edilmiş bir bilete efor girilemez! Bilet ID: " + uuid);
 
         Worklog worklog = worklogMapper.toEntity(request);
         worklog.setTicket(existingTicket);

@@ -5,6 +5,7 @@ import com.aytekaksu.ticketflow.dto.response.AttachmentResponse;
 import com.aytekaksu.ticketflow.entity.Attachment;
 import com.aytekaksu.ticketflow.entity.Ticket;
 import com.aytekaksu.ticketflow.entity.User;
+import com.aytekaksu.ticketflow.exception.BusinessRuleViolationException;
 import com.aytekaksu.ticketflow.exception.ForbiddenException;
 import com.aytekaksu.ticketflow.exception.ResourceNotFoundException;
 import com.aytekaksu.ticketflow.exception.ValidationException;
@@ -81,6 +82,9 @@ public class AttachmentServiceImpl implements AttachmentService {
     @Override
     public AttachmentResponse uploadAttachment(String uuid, MultipartFile file) {
         Ticket ticket = ticketAccessService.getAccessibleTicket(uuid);
+
+        if(ticket.isFinalStatus())
+            throw new BusinessRuleViolationException("Kapalı veya iptal edilmiş bir bilete dosya eklenemez! Bilet ID: " + uuid);
 
         if(file == null || file.isEmpty())
             throw new ValidationException("Yüklenecek dosya boş olamaz.");

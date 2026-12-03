@@ -57,5 +57,10 @@ public class Product {
     @OneToMany(mappedBy = "product",fetch = FetchType.LAZY)
     private List<Ticket> tickets;
 
+    /** True once the warranty end date has passed. */
+    public boolean isOutOfWarranty() {
+        return warrantyEndDate != null && warrantyEndDate.isBefore(LocalDateTime.now());
+    }
+
     public enum Status{ ACTIVE, FAULTY, IN_STORAGE }
 }

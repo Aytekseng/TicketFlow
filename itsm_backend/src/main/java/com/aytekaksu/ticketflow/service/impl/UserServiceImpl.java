@@ -121,6 +121,15 @@ public class UserServiceImpl implements UserService {
         return userMapper.toResponse(userRepository.save(newUser));
     }
 
+    @Override
+    @Transactional
+    public UserResponse updateMyAvailability(boolean available) {
+        User currentUser = getCurrentUser();
+        currentUser.setAvailable(available);
+        log.info("Agent availability changed. User ID: {}, Available: {}", currentUser.getId(), available);
+        return userMapper.toResponse(userRepository.save(currentUser));
+    }
+
     private static String firstNonBlank(String primary, String fallback){
         return (primary != null && !primary.isBlank()) ? primary : fallback;
     }

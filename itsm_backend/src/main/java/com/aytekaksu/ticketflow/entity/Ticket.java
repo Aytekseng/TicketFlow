@@ -34,11 +34,15 @@ public class Ticket {
     @Column(nullable = false)
     private Status status;
 
-    @Column(nullable = false,length = 255)
+    @Column(nullable = false, columnDefinition = "TEXT")
     private String description;
 
     @Column(name = "sla_target_date",nullable = false)
     private LocalDateTime slaTargetDate;
+
+    /** Set when the ticket moves to RESOLVED; null for tickets resolved before V5. */
+    @Column(name = "resolved_at")
+    private LocalDateTime resolvedAt;
 
     @Column(name = "created_at",updatable = false)
     @CreationTimestamp
@@ -83,6 +87,25 @@ public class Ticket {
     @EqualsAndHashCode.Exclude
     @OneToMany(mappedBy = "ticket", cascade = CascadeType.ALL, fetch = FetchType.LAZY)
     private List<Attachment> attachments;
+
+    /** CLOSED and CANCELLED tickets accept no further changes. */
+    public boolean isFinalStatus() {
+        return status == Status.CLOSED || status == Status.CANCELLED;
+    }
+
+    /**
+     * True when the ticket missed its SLA target: resolved after the target, or still open past it.
+     * Cancelled tickets and tickets resolved before resolution times were recorded never count.
+     */
+    public boolean isSlaBreached() {
+        if (slaTargetDate == null || status == Status.CANCELLED)
+            return false;
+        if (resolvedAt != null)
+            return resolvedAt.isAfter(slaTargetDate);
+        if (status == Status.RESOLVED || status == Status.CLOSED)
+            return false;
+        return LocalDateTime.now().isAfter(slaTargetDate);
+    }
 
     public enum Priority{ LOW,MEDIUM,HIGH }
     public enum Status{ NEW, IN_PROGRESS, WAITING_FOR_CUSTOMER, RESOLVED, CLOSED, CANCELLED }

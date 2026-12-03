@@ -11,6 +11,7 @@ public record ProductResponse (
     String productType,
     LocalDateTime purchaseDate,
     LocalDateTime warrantyEndDate,
+    boolean outOfWarranty,
     Product.Status status,
     LocalDateTime createdAt,
     LocalDateTime updatedAt,

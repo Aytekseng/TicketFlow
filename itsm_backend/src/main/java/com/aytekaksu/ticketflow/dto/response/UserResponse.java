@@ -8,5 +8,6 @@ public record UserResponse (
     String username,
     String fullName,
     String email,
-    Role role
+    Role role,
+    boolean available
 ) {}

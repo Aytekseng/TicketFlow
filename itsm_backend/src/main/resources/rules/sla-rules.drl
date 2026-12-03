@@ -5,13 +5,19 @@ import java.time.LocalDateTime;
 
 dialect "java"
 
+// Results are logged by TicketServiceImpl after the rules fire.
+
+function LocalDateTime slaBase(Ticket ticket) {
+    // SLA is counted from the creation time, so recalculating after a priority change keeps the same start
+    return ticket.getCreatedAt() != null ? ticket.getCreatedAt() : LocalDateTime.now();
+}
+
 rule "Yeni Bilet Atama Durum Gecisi"
 when
     $ticket : Ticket()
     eval( $ticket.getStatus() != null && $ticket.getStatus().name().equals("NEW") && $ticket.getAssignedTo() != null )
 then
     $ticket.setStatus(Ticket.Status.IN_PROGRESS);
-    System.out.println("jBPM (Drools) Motoru Calisti: Bilet personele atandi, statu otomatik IN_PROGRESS yapildi! Bilet ID: " + $ticket.getId());
 end
 
 rule "Yuksek Oncelikli Bilet SLA Hedefi"
@@ -19,8 +25,8 @@ when
     $ticket : Ticket( slaTargetDate == null )
     eval( $ticket.getPriority() != null && $ticket.getPriority().name().equals("HIGH") )
 then
-    $ticket.setSlaTargetDate(LocalDateTime.now().plusHours(4));
-    System.out.println("jBPM (Drools) Motoru Calisti: Yuksek oncelikli bilet tespit edildi! SLA hedefi 4 saat sonrasina kuruldu.");
+    // Yüksek öncelik: 4 saat
+    $ticket.setSlaTargetDate(slaBase($ticket).plusHours(4));
 end
 
 rule "Orta Oncelikli Bilet SLA Hedefi"
@@ -28,9 +34,8 @@ when
     $ticket : Ticket( slaTargetDate == null )
     eval( $ticket.getPriority() != null && $ticket.getPriority().name().equals("MEDIUM") )
 then
-    // Orta öncelik: 24 Saat (1 Gün)
-    $ticket.setSlaTargetDate(LocalDateTime.now().plusHours(24));
-    System.out.println("jBPM (Drools) Motoru Calisti: Orta oncelikli bilet tespit edildi! SLA hedefi 24 saat sonrasina kuruldu.");
+    // Orta öncelik: 24 saat
+    $ticket.setSlaTargetDate(slaBase($ticket).plusHours(24));
 end
 
 rule "Dusuk Oncelikli Bilet SLA Hedefi"
@@ -38,7 +43,6 @@ when
     $ticket : Ticket( slaTargetDate == null )
     eval( $ticket.getPriority() != null && $ticket.getPriority().name().equals("LOW") )
 then
-    // Düşük öncelik: 48 Saat (2 Gün)
-    $ticket.setSlaTargetDate(LocalDateTime.now().plusHours(48));
-    System.out.println("jBPM (Drools) Motoru Calisti: Dusuk oncelikli bilet tespit edildi! SLA hedefi 48 saat sonrasina kuruldu.");
+    // Düşük öncelik: 48 saat
+    $ticket.setSlaTargetDate(slaBase($ticket).plusHours(48));
 end

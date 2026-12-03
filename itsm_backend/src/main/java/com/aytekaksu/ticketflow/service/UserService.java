@@ -12,4 +12,6 @@ public interface UserService {
     UserResponse getUserByKeycloakId(String keycloakId);
     UserResponse syncUserFromKeycloak(SyncUserRequest request);
     User getCurrentUser();
+    /** Lets the current agent mark themselves as available or unavailable. */
+    UserResponse updateMyAvailability(boolean available);
 }

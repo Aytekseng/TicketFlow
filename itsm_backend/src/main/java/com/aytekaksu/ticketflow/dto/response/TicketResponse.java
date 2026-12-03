@@ -13,7 +13,10 @@ public record TicketResponse (
     String description,
     UserSummaryResponse assignedTo,
     Long productId,
+    ProductSummaryResponse product,
     LocalDateTime slaTargetDate,
+    boolean slaBreached,
+    LocalDateTime resolvedAt,
     LocalDateTime createdAt,
     UserSummaryResponse createdBy
 ) {}

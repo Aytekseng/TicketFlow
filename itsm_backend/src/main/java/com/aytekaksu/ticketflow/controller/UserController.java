@@ -1,5 +1,6 @@
 package com.aytekaksu.ticketflow.controller;
 
+import com.aytekaksu.ticketflow.dto.request.AvailabilityRequest;
 import com.aytekaksu.ticketflow.dto.request.SyncUserRequest;
 import com.aytekaksu.ticketflow.dto.response.ApiResponse;
 import com.aytekaksu.ticketflow.dto.response.UserResponse;
@@ -33,6 +34,12 @@ public class UserController {
         if(id == null || id.isBlank())
             return new ResponseEntity<>(HttpStatus.BAD_REQUEST);
         return ResponseEntity.ok(ApiResponse.success(userService.getUserByKeycloakId(id), "Kullanıcı başarıyla getirildi. KeycloakID: " + id));
+    }
+
+    @PreAuthorize("hasRole('ITSM_AGENT')")
+    @PutMapping("/me/availability")
+    public ResponseEntity<ApiResponse<UserResponse>> updateMyAvailability(@Valid @RequestBody AvailabilityRequest request){
+        return ResponseEntity.ok(ApiResponse.success(userService.updateMyAvailability(request.available()), "Müsaitlik durumu güncellendi."));
     }
 
     @PreAuthorize("hasAnyRole('ITSM_ADMIN', 'ITSM_MANAGER', 'ITSM_AGENT', 'ITSM_USER')")

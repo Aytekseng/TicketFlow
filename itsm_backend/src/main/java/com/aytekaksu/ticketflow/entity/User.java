@@ -35,6 +35,11 @@ public class User {
     @Column(name = "role",nullable = false)
     private Role role;
 
+    /** Agents set this themselves; unavailable agents cannot claim or be assigned tickets. */
+    @Builder.Default
+    @Column(nullable = false)
+    private boolean available = true;
+
     @Column(name = "created_at",updatable = false)
     @CreationTimestamp
     private LocalDateTime createdAt;
