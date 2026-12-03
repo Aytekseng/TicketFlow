@@ -31,7 +31,11 @@ api.interceptors.response.use(
 );
 
 /** Returns the backend's error message, or the given fallback text. */
-export const getErrorMessage = (err: any, fallback: string): string =>
-    err?.response?.data?.message || fallback;
+export const getErrorMessage = (err: unknown, fallback: string): string => {
+    if (axios.isAxiosError<{ message?: string }>(err)) {
+        return err.response?.data?.message || fallback;
+    }
+    return fallback;
+};
 
 export default api;

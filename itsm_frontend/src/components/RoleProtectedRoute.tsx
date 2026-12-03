@@ -1,6 +1,6 @@
 import { Navigate } from "react-router-dom";
 import { JSX } from "react";
-import keycloak from "../auth/keycloak";
+import { hasAnyRole } from "../auth/roles";
 
 interface Props {
     children: JSX.Element;
@@ -8,9 +8,7 @@ interface Props {
 }
 
 const RoleProtectedRoute = ({ children, allowedRoles }: Props) => {
-    const userRoles = keycloak.tokenParsed?.realm_access?.roles || [];
-    const hasAccess = allowedRoles.some(role => userRoles.includes(role));
-    if (!hasAccess)
+    if (!hasAnyRole(...allowedRoles))
         return <Navigate to="/forbidden" replace />;
     return children;
 }

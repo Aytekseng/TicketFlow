@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build",
+    "build": "tsc --noEmit && eslint . && vite build",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "preview": "vite preview"
@@ -16,10 +16,8 @@
     "@fortawesome/react-fontawesome": "^3.3.1",
     "@tailwindcss/vite": "^4.2.2",
     "axios": "^1.13.6",
-    "bootstrap": "^5.3.8",
     "keycloak-js": "^26.2.3",
     "react": "^19.2.0",
-    "react-bootstrap": "^2.10.10",
     "react-dom": "^19.2.0",
     "react-router-dom": "^7.14.0"
   },

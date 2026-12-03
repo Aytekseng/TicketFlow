@@ -1,6 +1,8 @@
-import Navbar from "./components/Navbar";
-import Dashboard from "./pages/Dashboard";
 import { BrowserRouter, Routes, Route } from "react-router-dom";
+import Navbar from "./components/Navbar";
+import RoleProtectedRoute from "./components/RoleProtectedRoute";
+import { ToastProvider } from "./components/toast/ToastProvider";
+import Dashboard from "./pages/Dashboard";
 import Profile from "./pages/Profile";
 import TicketDetail from "./pages/TicketDetail";
 import Products from "./pages/Products";
@@ -11,73 +13,59 @@ import CreateProduct from "./pages/CreateProduct";
 import CreateTicket from "./pages/CreateTicket";
 import UpdateTicket from "./pages/UpdateTicket";
 import UpdateProduct from "./pages/UpdateProduct";
-import RoleProtectedRoute from "./pages/RoleProtectedRoute";
 import Forbidden from "./pages/Forbidden";
 import Users from "./pages/Users";
 import UserDetail from "./pages/UserDetail";
-import { ALL_ROLES } from "./auth/roles";
+import { ALL_ROLES, ROLES, STAFF_ROLES } from "./auth/roles";
+
+const MANAGEMENT = [ROLES.MANAGER, ROLES.ADMIN];
+const ADMIN_ONLY = [ROLES.ADMIN];
 
 function App() {
-  return(
-    <div className="flex min-h-screen bg-gray-50">
+  return (
+    <ToastProvider>
       <BrowserRouter>
-        <Navbar />
-        <main className="flex-1 ml-64 p-8 bg-gray-50 min-h-screen">
-          <Routes>
-            <Route path="/" element={<Dashboard />} />
-            <Route path="/profile" element={<Profile />} />
-            <Route path="/tickets/:uuid" element={<TicketDetail />}></Route>
-            <Route path="/tickets/create" element={<CreateTicket />}></Route>
-            <Route path="/tickets/update/:uuid" element={
-              <RoleProtectedRoute allowedRoles={ALL_ROLES}>
-                <UpdateTicket />
-              </RoleProtectedRoute>
-            }></Route>
-            <Route path="/products" element={
-              <RoleProtectedRoute allowedRoles={ALL_ROLES}>
-                <Products></Products>
-              </RoleProtectedRoute>
-            }></Route>
-            <Route path="/products/:id" element={
-              <RoleProtectedRoute allowedRoles={ALL_ROLES}>
-                <ProductDetail></ProductDetail>
-              </RoleProtectedRoute>
-            }></Route>
-            <Route path="/products/create" element={
-              <RoleProtectedRoute allowedRoles={['ITSM_ADMIN']}>
-                <CreateProduct></CreateProduct>
-              </RoleProtectedRoute>
-            }></Route>
-            <Route path="/products/update/:id" element={
-              <RoleProtectedRoute allowedRoles={['ITSM_ADMIN']}>
-                <UpdateProduct></UpdateProduct>
-              </RoleProtectedRoute>
-            }></Route>
-            <Route path="/pool" element={
-              <RoleProtectedRoute allowedRoles={['ITSM_AGENT','ITSM_MANAGER','ITSM_ADMIN']}>
-                <Pool></Pool>
-              </RoleProtectedRoute>
-            }></Route>
-            <Route path="/forbidden" element={<Forbidden></Forbidden>}></Route>
-            <Route path="/agents" element={
-              <RoleProtectedRoute allowedRoles={['ITSM_MANAGER','ITSM_ADMIN']}>
-                <Agents></Agents>
-              </RoleProtectedRoute>
-            }></Route>
-            <Route path="/users" element={
-              <RoleProtectedRoute allowedRoles={['ITSM_MANAGER','ITSM_ADMIN']}>
-                <Users></Users>
-              </RoleProtectedRoute>
-            }></Route>
-            <Route path="/users/:keycloakId" element={
-              <RoleProtectedRoute allowedRoles={['ITSM_MANAGER','ITSM_ADMIN']}>
-                <UserDetail></UserDetail>
-              </RoleProtectedRoute>
-            }></Route>
-          </Routes>
-        </main>
+        <div className="min-h-screen bg-gray-50">
+          <Navbar />
+          <main className="lg:ml-64 pt-20 lg:pt-8 px-4 pb-8 sm:px-8 min-h-screen">
+            <Routes>
+              <Route path="/" element={<Dashboard />} />
+              <Route path="/profile" element={<Profile />} />
+              <Route path="/tickets/create" element={<CreateTicket />} />
+              <Route path="/tickets/:uuid" element={<TicketDetail />} />
+              <Route path="/tickets/update/:uuid" element={
+                <RoleProtectedRoute allowedRoles={ALL_ROLES}><UpdateTicket /></RoleProtectedRoute>
+              } />
+              <Route path="/products" element={
+                <RoleProtectedRoute allowedRoles={ALL_ROLES}><Products /></RoleProtectedRoute>
+              } />
+              <Route path="/products/create" element={
+                <RoleProtectedRoute allowedRoles={ADMIN_ONLY}><CreateProduct /></RoleProtectedRoute>
+              } />
+              <Route path="/products/:id" element={
+                <RoleProtectedRoute allowedRoles={ALL_ROLES}><ProductDetail /></RoleProtectedRoute>
+              } />
+              <Route path="/products/update/:id" element={
+                <RoleProtectedRoute allowedRoles={ADMIN_ONLY}><UpdateProduct /></RoleProtectedRoute>
+              } />
+              <Route path="/pool" element={
+                <RoleProtectedRoute allowedRoles={STAFF_ROLES}><Pool /></RoleProtectedRoute>
+              } />
+              <Route path="/agents" element={
+                <RoleProtectedRoute allowedRoles={MANAGEMENT}><Agents /></RoleProtectedRoute>
+              } />
+              <Route path="/users" element={
+                <RoleProtectedRoute allowedRoles={MANAGEMENT}><Users /></RoleProtectedRoute>
+              } />
+              <Route path="/users/:keycloakId" element={
+                <RoleProtectedRoute allowedRoles={MANAGEMENT}><UserDetail /></RoleProtectedRoute>
+              } />
+              <Route path="/forbidden" element={<Forbidden />} />
+            </Routes>
+          </main>
+        </div>
       </BrowserRouter>
-    </div>
+    </ToastProvider>
   );
 }
 
