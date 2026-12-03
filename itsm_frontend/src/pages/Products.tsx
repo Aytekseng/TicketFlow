@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
-import api from "../api/axiosInstance";
+import api, { getErrorMessage } from "../api/axiosInstance";
 import { Link, useNavigate } from "react-router-dom";
 import { faEdit, faPlus } from "@fortawesome/free-solid-svg-icons";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
-import keycloak from "../auth/keycloak";
+import { isAdmin } from "../auth/roles";
+import { productStatusColor, productStatusLabel } from "../utils/productStatus";
 
 const Products = () => {
     const navigate = useNavigate();
@@ -17,8 +18,7 @@ const Products = () => {
             setProducts(response.data.data);
         }
         catch(err){
-            console.error("Error during fetch products.");
-            setError("Products have not loaded. Backend refused!");
+            setError(getErrorMessage(err, "Ürünler yüklenemedi!"));
         }
         finally{
             setLoading(false);
@@ -29,9 +29,9 @@ const Products = () => {
         fetchProducts();
     }, []);
 
-    const isUser = keycloak.tokenParsed?.realm_access?.roles.includes('ITSM_USER');
+    const canManage = isAdmin();
 
-    if (loading) return <div className="p-10 text-center font-bold text-blue-600 animate-pulse">Tickets are loading...</div>;
+    if (loading) return <div className="p-10 text-center font-bold text-blue-600 animate-pulse">Ürünler yükleniyor...</div>;
     if (error){
         return (
             <div className="max-w-2xl mx-auto mt-8 p-6 bg-red-50 rounded-2xl border border-red-100 flex flex-col items-center">
@@ -58,7 +58,7 @@ const Products = () => {
                     <p className="text-gray-500 font-medium mt-1">Sistemdeki tüm donanım ve yazılım varlıkları.</p>
                 </div>
                 {/* Yeni Ürün Ekle (sadece yetkililer) */}
-                {!isUser && (
+                {canManage && (
                     <Link to="/products/create" className="flex items-center gap-2 bg-blue-600 text-white px-5 py-2.5 rounded-xl font-bold hover:bg-blue-700 transition-all shadow-lg shadow-blue-200">
                         <FontAwesomeIcon icon={faPlus}></FontAwesomeIcon>
                         Yeni Ürün
@@ -92,14 +92,16 @@ const Products = () => {
                                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
                                     </svg>
                                 </div>
-                                {product.status}
+                                <span className={`px-3 py-1 rounded-full text-xs font-black border ${productStatusColor(product.status)}`}>
+                                    {productStatusLabel(product.status)}
+                                </span>
                             </div>
 
                             {/* Ürün Detayları */}
                             <div className="flex-1">
                                 <h2 className="text-lg font-bold text-gray-900 mb-1 group-hover:text-blue-600 transition-colors line-clamp-1">
                                     {product.name}
-                                    {!isUser && (
+                                    {canManage && (
                                         <button 
                                         onClick={(e) => {
                                         e.preventDefault(); 

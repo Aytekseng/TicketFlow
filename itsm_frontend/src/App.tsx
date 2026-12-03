@@ -2,12 +2,10 @@ import Navbar from "./components/Navbar";
 import Dashboard from "./pages/Dashboard";
 import { BrowserRouter, Routes, Route } from "react-router-dom";
 import Profile from "./pages/Profile";
-import Settings from "./pages/Settings";
 import TicketDetail from "./pages/TicketDetail";
 import Products from "./pages/Products";
 import Pool from "./pages/Pool";
 import Agents from "./pages/Agents";
-import Reports from "./pages/Reports";
 import ProductDetail from "./pages/ProductDetail";
 import CreateProduct from "./pages/CreateProduct";
 import CreateTicket from "./pages/CreateTicket";
@@ -17,6 +15,7 @@ import RoleProtectedRoute from "./pages/RoleProtectedRoute";
 import Forbidden from "./pages/Forbidden";
 import Users from "./pages/Users";
 import UserDetail from "./pages/UserDetail";
+import { ALL_ROLES } from "./auth/roles";
 
 function App() {
   return(
@@ -30,17 +29,17 @@ function App() {
             <Route path="/tickets/:uuid" element={<TicketDetail />}></Route>
             <Route path="/tickets/create" element={<CreateTicket />}></Route>
             <Route path="/tickets/update/:uuid" element={
-              <RoleProtectedRoute allowedRoles={['ITSM_MANAGER','ITSM_ADMIN']}>
+              <RoleProtectedRoute allowedRoles={ALL_ROLES}>
                 <UpdateTicket />
               </RoleProtectedRoute>
             }></Route>
             <Route path="/products" element={
-              <RoleProtectedRoute allowedRoles={['ITSM_USER','ITSM_ADMIN']}>
+              <RoleProtectedRoute allowedRoles={ALL_ROLES}>
                 <Products></Products>
               </RoleProtectedRoute>
             }></Route>
             <Route path="/products/:id" element={
-              <RoleProtectedRoute allowedRoles={['ITSM_USER','ITSM_ADMIN']}>
+              <RoleProtectedRoute allowedRoles={ALL_ROLES}>
                 <ProductDetail></ProductDetail>
               </RoleProtectedRoute>
             }></Route>
@@ -65,11 +64,6 @@ function App() {
                 <Agents></Agents>
               </RoleProtectedRoute>
             }></Route>
-            <Route path="/reports" element={
-              <RoleProtectedRoute allowedRoles={['ITSM_MANAGER']}>
-                <Reports></Reports>
-              </RoleProtectedRoute>}
-              ></Route>
             <Route path="/users" element={
               <RoleProtectedRoute allowedRoles={['ITSM_MANAGER','ITSM_ADMIN']}>
                 <Users></Users>

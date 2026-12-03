@@ -1,50 +1,40 @@
-import { useEffect, useState } from "react";
-import api from "../api/axiosInstance";
+import { useCallback, useEffect, useState } from "react";
+import api, { getErrorMessage } from "../api/axiosInstance";
 import { faClock, faInbox, faLayerGroup, faPlus, faTicketAlt, faUserPlus } from "@fortawesome/free-solid-svg-icons";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { Link } from "react-router-dom";
-import keycloak from "../auth/keycloak";
+import { ROLES, hasAnyRole } from "../auth/roles";
+
+const PRIORITY_LABELS: Record<string, string> = { HIGH: "Yüksek", MEDIUM: "Orta", LOW: "Düşük" };
 
 const Pool = () => {
     const [tickets, setTickets] = useState<any[]>([]);
     const [agents, setAgents] = useState<any[]>([]);
     const [loading, setLoading] = useState(true);
-    const [error, setError] = useState<string | null>(null);
+    const [notice, setNotice] = useState<{ type: "success" | "error"; text: string } | null>(null);
 
-    const fetchTickets =  async () => {
-        try{
-            const response = await api.get(`/tickets`);
-            setTickets(response.data.data);
-        }
-        catch{
-            console.error("Error fetching tickets!");
-            setError("Biletler yüklenemedi!");
-        }
-        finally{
-            setLoading(false);
-        }
-    };
+    const fetchTickets = useCallback(() =>
+        api.get(`/tickets`)
+            .then(response => setTickets(response.data.data))
+            .catch(err => setNotice({ type: "error", text: getErrorMessage(err, "Biletler yüklenemedi!") }))
+            .finally(() => setLoading(false)),
+    []);
 
-    const user_roles = keycloak.tokenParsed?.realm_access?.roles || [];
+    const canClaim = hasAnyRole(ROLES.AGENT);
+    const canAssign = hasAnyRole(ROLES.MANAGER);
 
-    const fetchAgents = async () => {
-        if(user_roles.includes('ITSM_MANAGER')){
-            try{
-                const response = await api.get('/users');
-                const agentList = response.data.data.filter((u: any) => u.role === 'ITSM_AGENT');
-                setAgents(agentList);
-            }
-            catch(err) {
-                console.error(err);
-                setError("Ajan listesi çekilemedi");
-            }
-        }
-    }
+    // Only managers assign tickets, so only they need the agent list
+    const fetchAgents = useCallback(() => {
+        if (!canAssign) return;
+        api.get('/users')
+            .then(response => setAgents(response.data.data.filter((u: any) => u.role === 'ITSM_AGENT')))
+            .catch(err => setNotice({ type: "error", text: getErrorMessage(err, "Ajan listesi çekilemedi.") }));
+    }, [canAssign]);
 
     useEffect(() => {
         fetchTickets();
         fetchAgents();
-    }, []);
+    }, [fetchTickets, fetchAgents]);
 
     const poolTickets = tickets.filter(
     (ticket) => ticket.status === "NEW" && ticket.assignedTo === null
@@ -53,20 +43,22 @@ const Pool = () => {
     const handleClaimTicket = async (uuid: string) => {
         try{
             await api.put(`/tickets/${uuid}/claim`);
-            alert(`Bilet #${uuid} başarıyla üzerinize alındı!`);
+            setNotice({ type: "success", text: `Bilet #${uuid.substring(0, 8)} üzerinize alındı.` });
             fetchTickets();
         }
         catch(err){
-            alert("Bilet üzerinize alınırken bir hata oluştu.");
+            setNotice({ type: "error", text: getErrorMessage(err, "Bilet üzerinize alınırken bir hata oluştu.") });
         }
     };
 
-    const handleAssignTicket = async (uuid: string, agentId: number) => {
+    const handleAssignTicket = async (uuid: string, agentId: string) => {
         try{
             await api.put(`/tickets/${uuid}/assign/${agentId}`);
+            setNotice({ type: "success", text: `Bilet #${uuid.substring(0, 8)} atandı.` });
+            fetchTickets();
         }
         catch(err){
-            alert("Bilet üzerinize alınırken bir hata oluştu.");
+            setNotice({ type: "error", text: getErrorMessage(err, "Bilet atanırken bir hata oluştu.") });
         }
     };
 
@@ -91,14 +83,21 @@ const Pool = () => {
                 </div>
             </div>
 
-            {tickets.length === 0 ? (
+            {notice && (
+                <div className={`mb-6 p-4 rounded-2xl border font-bold flex justify-between items-center ${notice.type === "success" ? "bg-green-50 text-green-700 border-green-100" : "bg-red-50 text-red-700 border-red-100"}`}>
+                    <span>{notice.text}</span>
+                    <button onClick={() => setNotice(null)} className="text-sm opacity-60 hover:opacity-100">Kapat</button>
+                </div>
+            )}
+
+            {poolTickets.length === 0 ? (
                 <div className="bg-white rounded-[2.5rem] p-20 border border-gray-100 shadow-sm flex flex-col items-center text-center">
                     <div className="w-20 h-20 bg-gray-50 rounded-full flex items-center justify-center mb-6 text-gray-300">
                         <FontAwesomeIcon icon={faInbox} size="2x" />
                     </div>
                     <h2 className="text-2xl font-black text-gray-800 mb-2">Havuz Şu An Boş!</h2>
                     <p className="text-gray-500 font-medium max-w-sm">
-                        Harika iş! Atanmayı bekleyen yeni bir bilet bulunmuyor. Şantiyede her şey kontrol altında.
+                        Harika iş! Atanmayı bekleyen yeni bir bilet bulunmuyor.
                     </p>
                 </div>
             ) : (
@@ -107,7 +106,7 @@ const Pool = () => {
                         <div key={ticket.uuid} className="bg-white rounded-3xl p-6 border border-gray-100 shadow-sm hover:shadow-xl transition-all duration-300 group">
                             <div className="flex justify-between items-start mb-6">
                                 <span className="text-xs font-black text-blue-600 bg-blue-50 px-2 py-1 rounded-lg">#{ticket.uuid.substring(0,8)}</span>
-                                {ticket.priority}
+                                <span className="text-[10px] font-black uppercase text-gray-500">{PRIORITY_LABELS[ticket.priority] || ticket.priority}</span>
                                 <FontAwesomeIcon icon={faTicketAlt} className="text-gray-200 group-hover:text-blue-100 transition-colors" />
                             </div>
 
@@ -132,7 +131,7 @@ const Pool = () => {
                             </div>
 
                             <div className="mt-auto pt-6 border-t border-gray-50">
-                                {user_roles.includes('ITSM_AGENT') && (
+                                {canClaim && (
                                     <button
                                         onClick={() => handleClaimTicket(ticket.uuid)}
                                         className="w-full py-4 bg-gray-900 text-white rounded-2xl font-black flex items-center justify-center gap-3 hover:bg-blue-600 transition-all shadow-lg"
@@ -142,7 +141,7 @@ const Pool = () => {
                                     </button>
                                 )}
 
-                                {user_roles.includes('ITSM_MANAGER') && (
+                                {canAssign && (
                                     <div className="space-y-3">
                                         <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest ml-1">Personel Ata</p>
                                         <div className="relative flex gap-2">

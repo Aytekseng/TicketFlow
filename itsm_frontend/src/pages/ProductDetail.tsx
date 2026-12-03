@@ -1,18 +1,16 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import api from "../api/axiosInstance";
+import api, { getErrorMessage } from "../api/axiosInstance";
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { 
   faArrowLeft, 
   faEdit, 
   faTrashAlt, 
   faBoxOpen, 
-  faShieldAlt, 
-  faCalendarAlt,
-  faHistory,
-  faUserTag 
+  faHistory
 } from '@fortawesome/free-solid-svg-icons';
-import keycloak from "../auth/keycloak";
+import { isAdmin } from "../auth/roles";
+import { ProductStatus, productStatusColor, productStatusLabel } from "../utils/productStatus";
 
 interface Product {
   id: number;
@@ -21,7 +19,7 @@ interface Product {
   productType: string;
   purchaseDate: string;
   warrantyEndDate: string;
-  status: "ACTIVE" | "IN_REPAIR" | "RETIRED";
+  status: ProductStatus;
   createdAt: string;
   updatedAt: string;
   ownerId: number | null;
@@ -35,22 +33,11 @@ const ProductDetail = () => {
     const [error, setError] = useState<string | null>(null);
     const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
 
-    const fetchProductDetails = async () => {
-        try{
-            const response = await api.get(`/products/${id}`);
-            setProduct(response.data.data);
-        }
-        catch(err){
-            console.error("Ürün detayı çekilemedi:", err);
-            setError("Ürün bilgileri getirilemedi. Silinmiş veya erişiminiz kısıtlanmış olabilir.");
-        }
-        finally{
-            setLoading(false);
-        }
-    };
-
     useEffect(() => {
-        fetchProductDetails();
+        api.get(`/products/${id}`)
+            .then(response => setProduct(response.data.data))
+            .catch(err => setError(getErrorMessage(err, "Ürün bilgileri getirilemedi. Silinmiş veya erişiminiz kısıtlanmış olabilir.")))
+            .finally(() => setLoading(false));
     }, [id]);
 
     const confirmDelete = async () => {
@@ -60,21 +47,15 @@ const ProductDetail = () => {
             navigate("/products");
         }
         catch(err){
-            alert("Ürün silinirken bir hata oluştu!");
+            alert(getErrorMessage(err, "Ürün silinirken bir hata oluştu!"));
         }
     };
 
-    const getStatusBadge = (status: string) => {
-    const configs = {
-      ACTIVE: { text: "Aktif", class: "bg-green-100 text-green-700 border-green-200" },
-      IN_REPAIR: { text: "Tamirde", class: "bg-yellow-100 text-yellow-700 border-yellow-200" },
-      RETIRED: { text: "Emekli/Kullanım Dışı", class: "bg-red-100 text-red-700 border-red-200" },
-    };
-    const config = configs[status as keyof typeof configs] || { text: status, class: "bg-gray-100 text-gray-700 border-gray-200" };
-    return <span className={`px-4 py-1.5 rounded-full text-sm font-black border ${config.class}`}>{config.text}</span>;
-  };
+    const getStatusBadge = (status: string) => (
+        <span className={`px-4 py-1.5 rounded-full text-sm font-black border ${productStatusColor(status)}`}>{productStatusLabel(status)}</span>
+    );
 
-    const user_role = keycloak.tokenParsed?.realm_access?.roles.includes("ITSM_USER");
+    const canManage = isAdmin();
 
     if (loading) return <div className="flex justify-center items-center min-h-[60vh] animate-pulse font-bold text-blue-600 italic">Ürün detayları taranıyor...</div>;
     if (error || !product) return <div className="max-w-4xl mx-auto m-10 p-8 bg-red-50 text-red-700 rounded-3xl border border-red-100 font-bold text-center">{error}</div>;
@@ -92,7 +73,7 @@ const ProductDetail = () => {
           <p className="text-gray-500 font-mono font-medium">Seri No: {product.serialNumber}</p>
         </div>
 
-        {!user_role && (
+        {canManage && (
           <div className="flex gap-3 mb-8">
             <button onClick={() => navigate(`/products/update/${id}`)} className="bg-gray-900 text-white px-6 py-3 rounded-2xl font-bold hover:bg-black transition-all flex items-center gap-2">
               <FontAwesomeIcon icon={faEdit} />

@@ -1,15 +1,10 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import keycloak from "../auth/keycloak";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
-import { faUserShield, faEnvelope, faUserTag, faFingerprint } from '@fortawesome/free-solid-svg-icons';
+import { faUserShield, faEnvelope } from '@fortawesome/free-solid-svg-icons';
 
 const Profile = () => {
-    const [user, setUser] = useState<any>(null);
-
-    useEffect(() => {
-        if (keycloak.tokenParsed)
-            setUser(keycloak.tokenParsed);
-    }, []);
+    const [user] = useState<any>(() => keycloak.tokenParsed ?? null);
 
     if (!user) {
         return (

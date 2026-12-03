@@ -11,5 +11,6 @@ import org.mapstruct.MappingConstants;
 public interface CommentMapper {
     @Mapping(target = "fullName", source = "user.fullName")
     @Mapping(target = "role", source = "user.role")
+    @Mapping(target = "userId", source = "user.id")
     CommentResponse toResponse(Comment comment);
 }

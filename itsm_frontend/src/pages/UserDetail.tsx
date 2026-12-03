@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import api from "../api/axiosInstance";
+import api, { getErrorMessage } from "../api/axiosInstance";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faArrowLeft, faEnvelope, faFingerprint, faUserCircle, faUserShield } from "@fortawesome/free-solid-svg-icons";
 
@@ -19,23 +19,12 @@ const UserDetail = () => {
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
 
-    const fetchUserDetails = async () => {
-        if (!keycloakId) return;
-
-        try{
-            const response = await api.get(`/users/${keycloakId}`);
-            setUser(response.data.data);
-        }
-        catch (err) {
-            console.error("Kullanıcı detayı çekilirken hata:", err);
-            setError("Kullanıcı bilgileri yüklenemedi veya bulunamadı!");
-        } finally {
-            setLoading(false);
-        }
-    };
-
     useEffect(() => {
-        fetchUserDetails();
+        if (!keycloakId) return;
+        api.get(`/users/${keycloakId}`)
+            .then(response => setUser(response.data.data))
+            .catch(err => setError(getErrorMessage(err, "Kullanıcı bilgileri yüklenemedi veya bulunamadı!")))
+            .finally(() => setLoading(false));
     }, [keycloakId]);
 
     const getRoleBadge = (role: string) => {

@@ -1,9 +1,9 @@
 import { ChangeEvent, FormEvent, useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import api from "../api/axiosInstance";
+import api, { getErrorMessage } from "../api/axiosInstance";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faArrowLeft, faBarcode, faBox, faCalendarPlus, faCheckCircle, faSave, faShieldAlt, faTag, faUser } from "@fortawesome/free-solid-svg-icons";
-import keycloak from "../auth/keycloak";
+import { PRODUCT_STATUSES, PRODUCT_STATUS_LABELS } from "../utils/productStatus";
 
 const UpdateProduct = () => {
     const { id } = useParams<{ id: string }>();
@@ -47,9 +47,8 @@ const UpdateProduct = () => {
                         ownerId: product.ownerId ? product.ownerId.toString() : ""
                     });
             }
-            catch(err: any){
-                console.error("Veriler yüklenirken hata oluştu", err);
-                setError("Ürün bilgileri getirilemedi.");
+            catch(err){
+                setError(getErrorMessage(err, "Ürün bilgileri getirilemedi."));
             }
             finally {
                 setLoading(false);
@@ -80,8 +79,8 @@ const UpdateProduct = () => {
 
             await api.put(`/products/update/${id}`, payload);
             navigate(`/products/${id}`); // Güncelleme sonrası detay sayfasına dön
-        } catch (err: any) {
-            setError(err.response?.data?.message || "Güncelleme sırasında bir hata oluştu.");
+        } catch (err) {
+            setError(getErrorMessage(err, "Güncelleme sırasında bir hata oluştu."));
         } finally {
             setIsSubmitting(false);
         }
@@ -107,6 +106,12 @@ const UpdateProduct = () => {
                     </div>
                 </div>
             </div>
+
+            {error && (
+                <div className="mb-6 p-4 bg-red-50 text-red-700 rounded-2xl border border-red-100 font-bold">
+                    {error}
+                </div>
+            )}
 
             <div className="bg-white rounded-3xl p-8 border border-gray-100 shadow-sm">
                 <form onSubmit={handleSubmit} className="space-y-6">
@@ -142,9 +147,9 @@ const UpdateProduct = () => {
                             </label>
                             <select name="status" value={formData.status} onChange={handleChange}
                                 className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:border-blue-500 outline-none font-bold bg-white">
-                                <option value="ACTIVE">Aktif</option>
-                                <option value="IN_REPAIR">Tamirde</option>
-                                <option value="RETIRED">Emekli</option>
+                                {PRODUCT_STATUSES.map(s => (
+                                    <option key={s} value={s}>{PRODUCT_STATUS_LABELS[s]}</option>
+                                ))}
                             </select>
                         </div>
 

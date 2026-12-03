@@ -1,31 +1,30 @@
 import { useState, useEffect, useCallback } from "react";
-import api from "../api/axiosInstance";
+import api, { getErrorMessage } from "../api/axiosInstance";
+import { formatDateTime } from "../utils/ticketStatus";
 
 interface Props {
     ticketUuid: string;
     isStaff: boolean;
     isAdmin: boolean;
-    currentUserId?: string;
+    currentUserId: number | null;
 }
 
 const TicketComments = ({ ticketUuid, isStaff, isAdmin, currentUserId }: Props) => {
     const [comments, setComments] = useState<any[]>([]);
     const [commentText, setCommentText] = useState("");
     const [isInternal, setIsInternal] = useState(false);
+    const [error, setError] = useState<string | null>(null);
     
     // Yorum Silme Modalı State'leri
     const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
     const [commentToDelete, setCommentToDelete] = useState<number | null>(null);
 
     // Yorumları Çeken Fonksiyon
-    const fetchComments = useCallback(async () => {
-        try {
-            const response = await api.get(`/tickets/${ticketUuid}/comments`);
-            setComments(response.data.data);
-        } catch (err) {
-            console.error("Yorumlar çekilirken hata:", err);
-        }
-    }, [ticketUuid]);
+    const fetchComments = useCallback(() =>
+        api.get(`/tickets/${ticketUuid}/comments`)
+            .then(response => setComments(response.data.data))
+            .catch(err => setError(getErrorMessage(err, "Yorumlar yüklenemedi."))),
+    [ticketUuid]);
 
     useEffect(() => {
         if (ticketUuid) fetchComments();
@@ -43,10 +42,10 @@ const TicketComments = ({ ticketUuid, isStaff, isAdmin, currentUserId }: Props) 
 
             setCommentText("");
             setIsInternal(false);
-            
+            setError(null);
             fetchComments();
         } catch (err) {
-            console.error("Yorum eklenemedi:", err);
+            setError(getErrorMessage(err, "Yorum eklenemedi."));
         }
     };
 
@@ -61,9 +60,11 @@ const TicketComments = ({ ticketUuid, isStaff, isAdmin, currentUserId }: Props) 
             await api.delete(`/tickets/comments/${commentToDelete}`);
             setIsDeleteModalOpen(false);
             setCommentToDelete(null);
+            setError(null);
             fetchComments();
         } catch (err) {
-            console.error("Silme hatası:", err);
+            setIsDeleteModalOpen(false);
+            setError(getErrorMessage(err, "Yorum silinemedi."));
         }
     };
 
@@ -72,6 +73,9 @@ const TicketComments = ({ ticketUuid, isStaff, isAdmin, currentUserId }: Props) 
             {/* Yorumları Listeleme Alanı */}
             <div className="mt-12 border-t border-gray-200 pt-8">
                 <h3 className="text-xl font-black text-gray-800 mb-6">Yorumlar ({comments.length})</h3>
+                {error && (
+                    <div className="mb-4 p-3 bg-red-50 text-red-700 rounded-xl border border-red-100 text-sm font-bold">{error}</div>
+                )}
                 <div className="space-y-4">
                     {comments.length === 0 ? (
                         <p className="text-sm text-gray-500 italic">Henüz yorum yapılmamış.</p>
@@ -80,15 +84,15 @@ const TicketComments = ({ ticketUuid, isStaff, isAdmin, currentUserId }: Props) 
                             <div key={comment.id} className="bg-white p-5 rounded-2xl shadow-sm border border-gray-100">
                                 <div className="flex justify-between items-center mb-3">
                                     <div className="flex items-center gap-3">
-                                        <span className="font-bold text-gray-800">{comment.fullName || comment.userFullName || 'Bilinmiyor'}</span>
+                                        <span className="font-bold text-gray-800">{comment.fullName || 'Bilinmiyor'}</span>
                                         {comment.type === 'INTERNAL' && (
                                             <span className="px-2 py-0.5 bg-orange-100 text-orange-700 text-[10px] font-black uppercase tracking-wider rounded-md border border-orange-200">
-                                                Internal Not
+                                                İç Not
                                             </span>
                                         )}
                                     </div>
-                                    <span className="text-xs font-mono text-gray-400">{new Date(comment.createdAt).toLocaleString()}</span>
-                                    {(isAdmin || comment.userId === currentUserId) && (
+                                    <span className="text-xs font-mono text-gray-400">{formatDateTime(comment.createdAt)}</span>
+                                    {(isAdmin || (currentUserId !== null && comment.userId === currentUserId)) && (
                                         <button 
                                             onClick={() => openDeleteModal(comment.id)}
                                             className="text-red-400 hover:text-red-600 transition-colors p-1"
@@ -126,7 +130,7 @@ const TicketComments = ({ ticketUuid, isStaff, isAdmin, currentUserId }: Props) 
                                     onChange={() => setIsInternal(false)}
                                     className="w-4 h-4 text-blue-600"
                                 />
-                                <span className="text-sm font-medium text-gray-600">External</span>
+                                <span className="text-sm font-medium text-gray-600">Müşteriye görünür</span>
                             </label>
                             <label className="flex items-center gap-2 cursor-pointer">
                                 <input 
@@ -136,7 +140,7 @@ const TicketComments = ({ ticketUuid, isStaff, isAdmin, currentUserId }: Props) 
                                     onChange={() => setIsInternal(true)}
                                     className="w-4 h-4 text-orange-600"
                                 />
-                                <span className="text-sm font-medium text-orange-600">Internal</span>
+                                <span className="text-sm font-medium text-orange-600">İç not (sadece ekip)</span>
                             </label>
                         </div>
                     )}
@@ -172,7 +176,7 @@ const TicketComments = ({ ticketUuid, isStaff, isAdmin, currentUserId }: Props) 
                                 onClick={confirmDelete} 
                                 className="flex-1 py-3 bg-red-600 text-white rounded-xl font-bold hover:bg-red-700 shadow-lg shadow-red-200 transition-all"
                             >
-                                Sil gitsin!
+                                Sil
                             </button>
                         </div>
                     </div>

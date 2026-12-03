@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from "react";
-import api from "../api/axiosInstance";
+import api, { getErrorMessage } from "../api/axiosInstance";
 
 interface Props {
     ticketUuid: string;
@@ -78,7 +78,7 @@ const TicketAttachments = ({ ticketUuid, isAdmin }: Props) => {
 
             setTimeout(() => setUploadStatus(null), 5000);
         } catch(err) {
-            setUploadStatus({ type: 'error', message: 'Dosya yüklenemedi lütfen tekrar deneyin!'});
+            setUploadStatus({ type: 'error', message: getErrorMessage(err, 'Dosya yüklenemedi, lütfen tekrar deneyin!')});
         } finally {
             setIsUploading(false);
         }

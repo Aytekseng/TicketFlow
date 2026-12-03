@@ -2,8 +2,8 @@ import { useEffect, useState } from "react";
 import api from '../api/axiosInstance.ts';
 import { Link, useNavigate } from "react-router-dom";
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faTicketAlt, faExclamationCircle, faClock, faClipboardList, faInbox, faArrowRight, faPlus, faEdit } from '@fortawesome/free-solid-svg-icons';
-import keycloak from "../auth/keycloak.ts";
+import { faTicketAlt, faClock, faClipboardList, faInbox, faArrowRight, faPlus, faEdit } from '@fortawesome/free-solid-svg-icons';
+import { formatDateTime, isFinalStatus, statusColor, statusLabel } from "../utils/ticketStatus.ts";
 
 interface Ticket {
   id: number;
@@ -12,9 +12,13 @@ interface Ticket {
   description: string;
   priority: string;
   status: string;
-  assignedToId: number | null;
   productId: number | null;
+  createdAt?: string;
+  createdBy?: { id: number; fullName: string } | null;
+  assignedTo?: { id: number; fullName: string } | null;
 }
+
+const PRIORITY_LABELS: Record<string, string> = { HIGH: "Yüksek", MEDIUM: "Orta", LOW: "Düşük" };
 
 const Dashboard = () => {
   const navigate = useNavigate();
@@ -27,8 +31,7 @@ const Dashboard = () => {
       try {
         const response = await api.get('/tickets');
         setTickets(response.data.data);
-      } catch (err) {
-        console.error("Error during fetch to tickets: ", err);
+      } catch {
         setError("Biletler yüklenemedi. Sunucu bağlantısı reddedildi!");
       } finally {
         setLoading(false);
@@ -36,8 +39,6 @@ const Dashboard = () => {
     };
     fetchTickets();
   }, []);
-
-  const user_roles = keycloak.tokenParsed?.realm_access?.roles;
 
   const getPriorityBadge = (priority: string) => {
     const colors = {
@@ -47,24 +48,16 @@ const Dashboard = () => {
     };
     return (
       <span className={`px-3 py-1 rounded-full text-[10px] font-black uppercase border ${colors[priority as keyof typeof colors] || "bg-gray-100 text-gray-700"}`}>
-        {priority}
+        {PRIORITY_LABELS[priority] || priority}
       </span>
     );
   };
 
-  const getStatusBadge = (status: string) => {
-      const colors = {
-          NEW: "text-blue-600 bg-blue-50",
-          IN_PROGRESS: "text-orange-600 bg-orange-50",
-          RESOLVED: "text-green-600 bg-green-50",
-          CLOSED: "text-gray-600 bg-gray-50"
-      };
-      return (
-          <span className={`px-3 py-1 rounded-xl text-xs font-black uppercase tracking-wider ${colors[status as keyof typeof colors] || "text-gray-600 bg-gray-50"}`}>
-              {status}
-          </span>
-      )
-  }
+  const getStatusBadge = (status: string) => (
+      <span className={`px-3 py-1 rounded-xl text-xs font-black uppercase tracking-wider border ${statusColor(status)}`}>
+          {statusLabel(status)}
+      </span>
+  );
 
   if (loading) return (
       <div className="flex justify-center items-center min-h-[60vh]">
@@ -112,49 +105,34 @@ const Dashboard = () => {
                       <span className="text-xs font-black text-gray-400 bg-gray-50 px-2 py-1 rounded-lg">#{ticket.uuid.substring(0,8)}</span>
                       {getPriorityBadge(ticket.priority)}
                   </div>
-                  {user_roles?.includes('ITSM_MANAGER') && (
                   <div className="flex items-center gap-2">
-                      <button 
-                        onClick={(e) => {
-                        e.preventDefault(); 
-                        e.stopPropagation();
-                        navigate(`/tickets/update/${ticket.uuid}`);
-                      }}
-                        className="p-2 text-gray-400 hover:text-blue-600 transition-colors"
-                        title="Düzenle"
-                      >
-                        <FontAwesomeIcon icon={faEdit} size="sm" />
-                      </button>
+                      {!isFinalStatus(ticket.status) && (
+                        <button
+                          onClick={(e) => {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            navigate(`/tickets/update/${ticket.uuid}`);
+                          }}
+                          className="p-2 text-gray-400 hover:text-blue-600 transition-colors"
+                          title="Düzenle"
+                        >
+                          <FontAwesomeIcon icon={faEdit} size="sm" />
+                        </button>
+                      )}
                       <div className="w-8 h-8 rounded-full bg-blue-50 text-blue-600 flex items-center justify-center group-hover:bg-blue-600 group-hover:text-white transition-colors">
                           <FontAwesomeIcon icon={faTicketAlt} className="text-sm" />
                       </div>
                   </div>
-                  )}
-                  {user_roles?.includes('ITSM_ADMIN') && (
-                  <div className="flex items-center gap-2">
-                      <button 
-                        onClick={(e) => {
-                        e.preventDefault(); 
-                        e.stopPropagation();
-                        navigate(`/tickets/update/${ticket.uuid}`);
-                      }}
-                        className="p-2 text-gray-400 hover:text-blue-600 transition-colors"
-                        title="Düzenle"
-                      >
-                        <FontAwesomeIcon icon={faEdit} size="sm" />
-                      </button>
-                      <div className="w-8 h-8 rounded-full bg-blue-50 text-blue-600 flex items-center justify-center group-hover:bg-blue-600 group-hover:text-white transition-colors">
-                          <FontAwesomeIcon icon={faTicketAlt} className="text-sm" />
-                      </div>
-                  </div>
-                  )}
                 </div>
                 <div className="flex-1">
                     <h2 className="text-lg font-black text-gray-900 mb-2 group-hover:text-blue-600 transition-colors line-clamp-1">
                       {ticket.title}
                     </h2>
-                    <p className="text-gray-500 mb-6 font-medium text-sm line-clamp-2 leading-relaxed">
+                    <p className="text-gray-500 mb-3 font-medium text-sm line-clamp-2 leading-relaxed">
                         {ticket.description}
+                    </p>
+                    <p className="text-xs text-gray-400 font-medium mb-4">
+                        {ticket.createdBy?.fullName || "Bilinmiyor"} · {formatDateTime(ticket.createdAt)}
                     </p>
                 </div>
                 <div className="flex justify-between items-center pt-4 border-t border-gray-50 mt-auto">

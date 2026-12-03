@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import api from "../api/axiosInstance";
+import api, { getErrorMessage } from "../api/axiosInstance";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faEnvelope, faExclamationCircle, faHeadset, faUsersSlash, faUserTie } from "@fortawesome/free-solid-svg-icons";
 
@@ -14,8 +14,7 @@ const Agents = () => {
             setAgents(response.data.data);
         }
         catch(err){
-            console.error("Error fetching users.");
-            setError("Destek ekibini çekerken hata oluştu!");
+            setError(getErrorMessage(err, "Destek ekibini çekerken hata oluştu!"));
         }
         finally{
             setLoading(false);

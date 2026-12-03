@@ -3,6 +3,7 @@ import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { ChangeEvent, FormEvent, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import api from "../api/axiosInstance";
+import { PRODUCT_STATUSES, PRODUCT_STATUS_LABELS } from "../utils/productStatus";
 
 const CreateProduct = () => {
     const navigate = useNavigate();
@@ -137,9 +138,9 @@ const CreateProduct = () => {
                                     onChange={handleChange}
                                     className="w-full pl-12 pr-5 py-4 rounded-2xl border border-gray-100 bg-gray-50 focus:bg-white focus:border-blue-500 focus:ring-4 focus:ring-blue-50 outline-none transition-all font-bold text-gray-700 appearance-none"
                                 >
-                                    <option value="ACTIVE">Aktif</option>
-                                    <option value="FAULTY">Tamirde</option>
-                                    <option value="IN_STORAGE">Emekli/Hurda</option>
+                                    {PRODUCT_STATUSES.map(s => (
+                                        <option key={s} value={s}>{PRODUCT_STATUS_LABELS[s]}</option>
+                                    ))}
                                 </select>
                             </div>
                         </div>

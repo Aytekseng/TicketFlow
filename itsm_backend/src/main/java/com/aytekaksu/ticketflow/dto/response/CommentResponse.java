@@ -10,5 +10,6 @@ public record CommentResponse(
    Comment.CommentType type,
    String fullName,
    String role,
-   LocalDateTime createdAt
+   LocalDateTime createdAt,
+   Long userId
 ) {}

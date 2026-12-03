@@ -1,5 +1,5 @@
-import React, { useState, useEffect } from "react";
-import api from "../api/axiosInstance";
+import React, { useState, useEffect, useCallback } from "react";
+import api, { getErrorMessage } from "../api/axiosInstance";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faClock, faHistory, faPlus, faTimes, faSave } from '@fortawesome/free-solid-svg-icons';
 
@@ -15,20 +15,16 @@ const TicketWorklogs = ({ ticketUuid, isStaff }: WorklogProps) => {
     const [formData, setFormData] = useState({ timeSpent: "", description: "" });
 
     // Efor kayıtlarını getir
-    const fetchWorklogs = async () => {
-        try {
-            const res = await api.get(`/tickets/${ticketUuid}/worklogs`);
-            setWorklogs(res.data.data);
-        } catch (err) {
-            console.error("Workloglar yüklenemedi:", err);
-        } finally {
-            setLoading(false);
-        }
-    };
+    const fetchWorklogs = useCallback(() =>
+        api.get(`/tickets/${ticketUuid}/worklogs`)
+            .then(res => setWorklogs(res.data.data))
+            .catch(err => console.error("Workloglar yüklenemedi:", err))
+            .finally(() => setLoading(false)),
+    [ticketUuid]);
 
     useEffect(() => {
         fetchWorklogs();
-    }, [ticketUuid]);
+    }, [fetchWorklogs]);
 
     // Dakikayı insancıl formata çevir (Örn: 90 -> 1sa 30dk)
     const formatTime = (minutes: number) => {
@@ -49,7 +45,7 @@ const TicketWorklogs = ({ ticketUuid, isStaff }: WorklogProps) => {
             setIsModalOpen(false);
             fetchWorklogs(); // Listeyi tazele
         } catch (err) {
-            alert("Efor kaydedilemedi!");
+            alert(getErrorMessage(err, "Efor kaydedilemedi!"));
         }
     };
 
