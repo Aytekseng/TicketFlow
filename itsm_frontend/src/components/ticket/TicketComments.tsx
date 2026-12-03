@@ -14,9 +14,11 @@ interface Props {
     isStaff: boolean;
     isAdmin: boolean;
     currentUserId: number | null;
+    /** Closed or cancelled ticket: comments can be read but not added */
+    readOnly?: boolean;
 }
 
-const TicketComments = ({ ticketUuid, isStaff, isAdmin, currentUserId }: Props) => {
+const TicketComments = ({ ticketUuid, isStaff, isAdmin, currentUserId, readOnly = false }: Props) => {
     const [comments, setComments] = useState<Comment[]>([]);
     const [commentText, setCommentText] = useState("");
     const [isInternal, setIsInternal] = useState(false);
@@ -104,6 +106,7 @@ const TicketComments = ({ ticketUuid, isStaff, isAdmin, currentUserId }: Props) 
                 </div>
             </div>
 
+            {!readOnly && (
             <div className="mt-8 bg-white p-6 rounded-2xl shadow-sm border border-gray-100">
                 <h3 className="text-lg font-bold text-gray-800 mb-4">Yorum Ekle</h3>
                 <textarea
@@ -131,6 +134,7 @@ const TicketComments = ({ ticketUuid, isStaff, isAdmin, currentUserId }: Props) 
                     </Button>
                 </div>
             </div>
+            )}
 
             <ConfirmDialog
                 open={commentToDelete !== null}

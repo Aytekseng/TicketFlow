@@ -4,10 +4,12 @@ import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faClock, faInbox, faLayerGroup, faPlus, faUserPlus } from "@fortawesome/free-solid-svg-icons";
 import api, { getErrorMessage } from "../api/axiosInstance";
 import { ROLES, hasAnyRole } from "../auth/roles";
+import { getCurrentUser } from "../auth/currentUser";
 import { ApiResponse, Ticket, User } from "../types";
 import { PageHeader } from "../components/ui/PageHeader";
 import { Button } from "../components/ui/Button";
-import { PriorityBadge } from "../components/ui/Badge";
+import { PriorityBadge, SlaBreachedBadge } from "../components/ui/Badge";
+import { formatDateTime } from "../utils/ticketStatus";
 import { EmptyState, Loading } from "../components/ui/Feedback";
 import { useToast } from "../components/toast/toastContext";
 
@@ -19,6 +21,7 @@ const Pool = () => {
 
     const canClaim = hasAnyRole(ROLES.AGENT);
     const canAssign = hasAnyRole(ROLES.MANAGER);
+    const iAmAvailable = getCurrentUser()?.available ?? true;
 
     const fetchTickets = useCallback(() =>
         api.get<ApiResponse<Ticket[]>>("/tickets")
@@ -31,7 +34,8 @@ const Pool = () => {
     const fetchAgents = useCallback(() => {
         if (!canAssign) return;
         api.get<ApiResponse<User[]>>("/users")
-            .then(response => setAgents(response.data.data.filter(u => u.role === ROLES.AGENT)))
+            // Unavailable agents cannot take tickets, so they are not offered
+            .then(response => setAgents(response.data.data.filter(u => u.role === ROLES.AGENT && u.available)))
             .catch(err => toast.error(getErrorMessage(err, "Ajan listesi çekilemedi.")));
     }, [canAssign, toast]);
 
@@ -86,7 +90,10 @@ const Pool = () => {
                         <div key={ticket.uuid} className="bg-white rounded-3xl p-6 border border-gray-100 shadow-sm hover:shadow-xl transition-all duration-300 flex flex-col">
                             <div className="flex justify-between items-center gap-2 mb-6">
                                 <span className="text-xs font-black text-blue-600 bg-blue-50 px-2 py-1 rounded-lg">#{ticket.uuid.substring(0, 8)}</span>
-                                <PriorityBadge value={ticket.priority} size="xs" />
+                                <div className="flex items-center gap-2">
+                                    {ticket.slaBreached && <SlaBreachedBadge />}
+                                    <PriorityBadge value={ticket.priority} size="xs" />
+                                </div>
                             </div>
 
                             <div className="flex-1 min-w-0">
@@ -102,15 +109,23 @@ const Pool = () => {
                                 <span className="text-gray-400 uppercase tracking-tighter flex items-center gap-1">
                                     <FontAwesomeIcon icon={faClock} /> SLA Hedefi
                                 </span>
-                                <span className="text-gray-700">
-                                    {ticket.slaTargetDate ? new Date(ticket.slaTargetDate).toLocaleDateString("tr-TR") : "Belirtilmemiş"}
+                                <span className={ticket.slaBreached ? "text-red-600" : "text-gray-700"}>
+                                    {ticket.slaTargetDate ? formatDateTime(ticket.slaTargetDate) : "Belirtilmemiş"}
                                 </span>
                             </div>
 
                             <div className="pt-6 border-t border-gray-50 space-y-3">
                                 {canClaim && (
-                                    <Button variant="dark" size="lg" fullWidth icon={faPlus} onClick={() => handleClaimTicket(ticket.uuid)}>
-                                        Bileti Üzerine Al
+                                    <Button
+                                        variant="dark"
+                                        size="lg"
+                                        fullWidth
+                                        icon={faPlus}
+                                        disabled={!iAmAvailable}
+                                        title={iAmAvailable ? undefined : "Profil sayfasından durumunuzu Müsait yapın"}
+                                        onClick={() => handleClaimTicket(ticket.uuid)}
+                                    >
+                                        {iAmAvailable ? "Bileti Üzerine Al" : "Müsait Değilsiniz"}
                                     </Button>
                                 )}
                                 {canAssign && (
@@ -122,7 +137,7 @@ const Pool = () => {
                                                 className="w-full p-3 bg-gray-50 border border-gray-200 rounded-xl text-sm font-bold focus:ring-2 focus:ring-blue-500 outline-none appearance-none cursor-pointer"
                                                 defaultValue=""
                                             >
-                                                <option value="" disabled>Ajan Seçiniz...</option>
+                                                <option value="" disabled>{agents.length ? "Ajan Seçiniz..." : "Müsait ajan yok"}</option>
                                                 {agents.map(agent => (
                                                     <option key={agent.id} value={agent.id}>{agent.fullName}</option>
                                                 ))}

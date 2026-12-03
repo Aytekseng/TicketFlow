@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link, NavLink } from "react-router-dom";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
-import { faBars, faBoxes, faChevronDown, faHeadset, faLayerGroup, faTicketAlt, faTimes, faUser, IconDefinition } from "@fortawesome/free-solid-svg-icons";
+import { faBars, faBoxes, faChartBar, faChevronDown, faHeadset, faLayerGroup, faTicketAlt, faTimes, faUser, IconDefinition } from "@fortawesome/free-solid-svg-icons";
 import keycloak from "../auth/keycloak";
 import { ALL_ROLES, ROLES, STAFF_ROLES, getRoles } from "../auth/roles";
 import { TokenProfile } from "../types";
@@ -22,6 +22,7 @@ const MENU_ITEMS: MenuItem[] = [
     { title: "Ajanlar", path: "/agents", icon: faHeadset, roles: [ROLES.MANAGER, ROLES.ADMIN] },
     { title: "Ürünler", path: "/products", icon: faBoxes, roles: ALL_ROLES },
     { title: "Kullanıcılar", path: "/users", icon: faUser, roles: [ROLES.MANAGER, ROLES.ADMIN] },
+    { title: "Raporlar", path: "/reports", icon: faChartBar, roles: [ROLES.MANAGER, ROLES.ADMIN] },
 ];
 
 /** Sidebar on large screens, slide-in drawer with a top bar on small screens. */

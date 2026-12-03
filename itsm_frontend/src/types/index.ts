@@ -25,6 +25,14 @@ export interface User {
     fullName: string;
     email: string;
     role: Role;
+    available: boolean;
+}
+
+export interface ProductSummary {
+    id: number;
+    name: string;
+    serialNumber: string;
+    outOfWarranty: boolean;
 }
 
 export interface Ticket {
@@ -35,9 +43,33 @@ export interface Ticket {
     description: string;
     assignedTo: UserSummary | null;
     productId: number | null;
+    product: ProductSummary | null;
     slaTargetDate: string | null;
+    slaBreached: boolean;
+    resolvedAt: string | null;
     createdAt: string;
     createdBy: UserSummary | null;
+}
+
+export interface AgentStats {
+    id: number;
+    fullName: string;
+    available: boolean;
+    openTickets: number;
+    resolvedTickets: number;
+    worklogMinutes: number;
+}
+
+export interface ReportSummary {
+    totalTickets: number;
+    openTickets: number;
+    openSlaBreached: number;
+    byStatus: Record<TicketStatus, number>;
+    byPriority: Record<TicketPriority, number>;
+    resolvedWithTimestamp: number;
+    slaCompliancePercent: number | null;
+    averageResolutionMinutes: number | null;
+    agents: AgentStats[];
 }
 
 export interface Product {
@@ -47,6 +79,7 @@ export interface Product {
     productType: string;
     purchaseDate: string;
     warrantyEndDate: string;
+    outOfWarranty: boolean;
     status: ProductStatus;
     createdAt: string;
     updatedAt: string;

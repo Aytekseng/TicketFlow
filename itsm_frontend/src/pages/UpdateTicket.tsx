@@ -9,7 +9,7 @@ import { PRIORITIES, PRIORITY_LABELS, TicketPriority } from "../utils/ticketPrio
 import { ApiResponse, Product, Ticket } from "../types";
 import { PageHeader } from "../components/ui/PageHeader";
 import { Button } from "../components/ui/Button";
-import { ErrorAlert, Loading } from "../components/ui/Feedback";
+import { ErrorAlert, Loading, WarningAlert } from "../components/ui/Feedback";
 import { FormField } from "../components/ui/FormField";
 import { inputClass, selectClass, textareaClass } from "../components/ui/formStyles";
 
@@ -83,6 +83,7 @@ const UpdateTicket = () => {
     if (loading) return <Loading text="Bilet verileri getiriliyor..." />;
 
     const readOnly = isFinalStatus(currentStatus);
+    const selectedProduct = products.find(p => String(p.id) === formData.productId);
     const statusOptions: TicketStatus[] = [currentStatus, ...(ALLOWED_TRANSITIONS[currentStatus] ?? [])];
 
     return (
@@ -142,6 +143,10 @@ const UpdateTicket = () => {
                                 </select>
                             </FormField>
                         </div>
+
+                        {selectedProduct?.outOfWarranty && (
+                            <WarningAlert>Garanti Dışı - Ücretlendirilebilir İşlem: "{selectedProduct.name}" ürününün garanti süresi dolmuş.</WarningAlert>
+                        )}
 
                         <FormField label="Açıklama" icon={faAlignLeft} required>
                             <textarea name="description" required rows={6} value={formData.description} onChange={handleChange} className={textareaClass} />

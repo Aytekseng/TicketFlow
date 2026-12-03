@@ -30,6 +30,14 @@ export const ErrorAlert = ({ message, onRetry, onClose, className = "" }: ErrorA
     </div>
 );
 
+/** Yellow banner for a warning that does not block the action. */
+export const WarningAlert = ({ children, className = "" }: { children: ReactNode; className?: string }) => (
+    <div role="note" className={`p-4 bg-amber-50 text-amber-800 rounded-2xl border border-amber-200 font-bold flex items-center gap-3 ${className}`}>
+        <FontAwesomeIcon icon={faExclamationTriangle} />
+        <span className="flex-1">{children}</span>
+    </div>
+);
+
 /** Full-page error used when a page cannot show anything without its data. */
 export const PageError = ({ message, onRetry }: { message: string; onRetry?: () => void }) => (
     <div className="max-w-3xl mx-auto mt-10">

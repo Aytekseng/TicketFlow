@@ -10,11 +10,13 @@ import { useToast } from "../toast/toastContext";
 interface Props {
     ticketUuid: string;
     isAdmin: boolean;
+    /** Closed or cancelled ticket: files can be downloaded but not uploaded */
+    readOnly?: boolean;
 }
 
 const formatSize = (bytes: number | null) => bytes ? `${(bytes / 1024).toFixed(1)} KB` : "Dosya";
 
-const TicketAttachments = ({ ticketUuid, isAdmin }: Props) => {
+const TicketAttachments = ({ ticketUuid, isAdmin, readOnly = false }: Props) => {
     const toast = useToast();
     const [attachments, setAttachments] = useState<Attachment[]>([]);
     const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
@@ -113,6 +115,7 @@ const TicketAttachments = ({ ticketUuid, isAdmin }: Props) => {
                 </div>
             )}
 
+            {!readOnly && (
             <div className="mt-6 p-4 border-2 border-dashed border-gray-200 rounded-2xl bg-gray-50">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                     <label className="flex items-center gap-2 cursor-pointer bg-white px-4 py-2 rounded-xl border border-gray-200 hover:bg-gray-100 transition-all">
@@ -134,6 +137,7 @@ const TicketAttachments = ({ ticketUuid, isAdmin }: Props) => {
                     </div>
                 )}
             </div>
+            )}
 
             <ConfirmDialog
                 open={attachToDelete !== null}

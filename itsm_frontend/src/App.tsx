@@ -16,6 +16,7 @@ import UpdateProduct from "./pages/UpdateProduct";
 import Forbidden from "./pages/Forbidden";
 import Users from "./pages/Users";
 import UserDetail from "./pages/UserDetail";
+import Reports from "./pages/Reports";
 import { ALL_ROLES, ROLES, STAFF_ROLES } from "./auth/roles";
 
 const MANAGEMENT = [ROLES.MANAGER, ROLES.ADMIN];
@@ -59,6 +60,9 @@ function App() {
               } />
               <Route path="/users/:keycloakId" element={
                 <RoleProtectedRoute allowedRoles={MANAGEMENT}><UserDetail /></RoleProtectedRoute>
+              } />
+              <Route path="/reports" element={
+                <RoleProtectedRoute allowedRoles={MANAGEMENT}><Reports /></RoleProtectedRoute>
               } />
               <Route path="/forbidden" element={<Forbidden />} />
             </Routes>

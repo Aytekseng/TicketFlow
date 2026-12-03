@@ -7,7 +7,7 @@ import { formatDateTime, isFinalStatus } from "../utils/ticketStatus";
 import { ApiResponse, Ticket } from "../types";
 import { PageHeader } from "../components/ui/PageHeader";
 import { IconButton, LinkButton } from "../components/ui/Button";
-import { PriorityBadge, TicketStatusBadge } from "../components/ui/Badge";
+import { PriorityBadge, SlaBreachedBadge, TicketStatusBadge } from "../components/ui/Badge";
 import { EmptyState, Loading, PageError } from "../components/ui/Feedback";
 
 const Dashboard = () => {
@@ -53,6 +53,7 @@ const Dashboard = () => {
                                 <div className="flex flex-wrap items-center gap-2 min-w-0">
                                     <span className="text-xs font-black text-gray-400 bg-gray-50 px-2 py-1 rounded-lg">#{ticket.uuid.substring(0, 8)}</span>
                                     <PriorityBadge value={ticket.priority} size="xs" />
+                                    {ticket.slaBreached && <SlaBreachedBadge />}
                                 </div>
                                 {!isFinalStatus(ticket.status) && (
                                     <IconButton

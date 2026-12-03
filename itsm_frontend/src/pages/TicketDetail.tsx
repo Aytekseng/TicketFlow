@@ -7,13 +7,13 @@ import TicketAttachments from "../components/ticket/TicketAttachments";
 import TicketComments from "../components/ticket/TicketComments";
 import { isAdmin as hasAdminRole, isStaff as hasStaffRole } from "../auth/roles";
 import { getCurrentUserId } from "../auth/currentUser";
-import { formatDateTime, isCancellable, isFinalStatus } from "../utils/ticketStatus";
+import { formatDateTime, isCancellable, isFinalStatus, statusLabel } from "../utils/ticketStatus";
 import { ApiResponse, Ticket } from "../types";
 import { PageHeader } from "../components/ui/PageHeader";
 import { Button, LinkButton } from "../components/ui/Button";
-import { PriorityBadge, TicketStatusBadge } from "../components/ui/Badge";
+import { PriorityBadge, SlaBreachedBadge, TicketStatusBadge } from "../components/ui/Badge";
 import { ConfirmDialog } from "../components/ui/Modal";
-import { ErrorAlert, Loading, PageError } from "../components/ui/Feedback";
+import { ErrorAlert, Loading, PageError, WarningAlert } from "../components/ui/Feedback";
 
 const InfoItem = ({ label, value }: { label: string; value: string }) => (
     <div>
@@ -63,7 +63,8 @@ const TicketDetail = () => {
     if (!ticket || !uuid) return <PageError message={error || "Bilet bulunamadı!"} />;
 
     const isOwner = currentUserId !== null && ticket.createdBy?.id === currentUserId;
-    const canEdit = !isFinalStatus(ticket.status);
+    const readOnly = isFinalStatus(ticket.status);
+    const canEdit = !readOnly;
     // Same rule as the backend: the ticket owner or an admin may cancel an open ticket
     const canCancel = isCancellable(ticket.status) && (isOwner || isAdmin);
 
@@ -93,7 +94,13 @@ const TicketDetail = () => {
                 <div className="flex flex-wrap gap-3 mb-4">
                     <TicketStatusBadge value={ticket.status} prefix="Durum: " />
                     <PriorityBadge value={ticket.priority} prefix="Öncelik: " />
+                    {ticket.slaBreached && <SlaBreachedBadge size="sm" />}
                 </div>
+                {ticket.product?.outOfWarranty && (
+                    <WarningAlert className="mb-4">
+                        Garanti Dışı - Ücretlendirilebilir İşlem: "{ticket.product.name}" ürününün garanti süresi dolmuş.
+                    </WarningAlert>
+                )}
                 <p className="text-gray-700 font-medium leading-relaxed whitespace-pre-line break-words">
                     {ticket.description}
                 </p>
@@ -101,15 +108,27 @@ const TicketDetail = () => {
                     <InfoItem label="Açan" value={ticket.createdBy?.fullName || "Bilinmiyor"} />
                     <InfoItem label="Açılış Tarihi" value={formatDateTime(ticket.createdAt)} />
                     <InfoItem label="Atanan Uzman" value={ticket.assignedTo?.fullName || "Havuzda (atanmadı)"} />
+                    <InfoItem label="SLA Hedefi" value={formatDateTime(ticket.slaTargetDate ?? undefined)} />
+                    <InfoItem label="Çözülme Tarihi" value={formatDateTime(ticket.resolvedAt ?? undefined)} />
+                    <InfoItem
+                        label="İlgili Ürün"
+                        value={ticket.product ? `${ticket.product.name} (${ticket.product.serialNumber})` : "Ürün yok"}
+                    />
                 </div>
             </div>
 
-            <TicketAttachments ticketUuid={uuid} isAdmin={isAdmin} />
+            {readOnly && (
+                <p className="mt-6 text-sm text-gray-500 font-medium">
+                    Bu bilet "{statusLabel(ticket.status)}" durumunda; yeni yorum, dosya veya efor eklenemez.
+                </p>
+            )}
 
-            <TicketComments ticketUuid={uuid} isStaff={isStaff} isAdmin={isAdmin} currentUserId={currentUserId} />
+            <TicketAttachments ticketUuid={uuid} isAdmin={isAdmin} readOnly={readOnly} />
+
+            <TicketComments ticketUuid={uuid} isStaff={isStaff} isAdmin={isAdmin} currentUserId={currentUserId} readOnly={readOnly} />
 
             {/* Worklogs are internal: the backend only serves them to support staff */}
-            {isStaff && <TicketWorklogs ticketUuid={uuid} isStaff={isStaff} />}
+            {isStaff && <TicketWorklogs ticketUuid={uuid} isStaff={isStaff} readOnly={readOnly} />}
 
             <ConfirmDialog
                 open={isCancelModalOpen}

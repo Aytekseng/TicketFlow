@@ -6,6 +6,7 @@ import { ROLES } from "../auth/roles";
 import { ApiResponse, User } from "../types";
 import { PageHeader } from "../components/ui/PageHeader";
 import { EmptyState, Loading, PageError } from "../components/ui/Feedback";
+import { AvailabilityBadge } from "../components/ui/Badge";
 
 const Agents = () => {
     const [agents, setAgents] = useState<User[]>([]);
@@ -38,9 +39,10 @@ const Agents = () => {
                             <div className="w-24 h-24 bg-blue-50 text-blue-600 rounded-full flex items-center justify-center mb-5 group-hover:bg-blue-600 group-hover:text-white transition-colors shadow-inner">
                                 <FontAwesomeIcon icon={faUserTie} size="2x" />
                             </div>
-                            <h3 className="text-xl font-black text-gray-900 mb-1 line-clamp-1 w-full" title={agent.fullName}>
+                            <h3 className="text-xl font-black text-gray-900 mb-2 line-clamp-1 w-full" title={agent.fullName}>
                                 {agent.fullName}
                             </h3>
+                            <AvailabilityBadge available={agent.available} size="sm" />
                             <div className="flex items-center justify-center gap-2 text-xs font-bold text-gray-500 mt-3 bg-gray-50 px-4 py-2 rounded-xl border border-gray-100 w-full">
                                 <FontAwesomeIcon icon={faEnvelope} className="text-gray-400" />
                                 <span className="truncate" title={agent.email}>{agent.email}</span>

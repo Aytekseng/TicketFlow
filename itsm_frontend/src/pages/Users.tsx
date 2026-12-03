@@ -1,12 +1,10 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
-import { faEnvelope, faIdCard, faShieldAlt, faUserPlus } from "@fortawesome/free-solid-svg-icons";
+import { faEnvelope, faIdCard, faShieldAlt } from "@fortawesome/free-solid-svg-icons";
 import api, { getErrorMessage } from "../api/axiosInstance";
-import { isAdmin as hasAdminRole } from "../auth/roles";
 import { ApiResponse, User } from "../types";
 import { PageHeader } from "../components/ui/PageHeader";
-import { LinkButton } from "../components/ui/Button";
 import { RoleBadge } from "../components/ui/Badge";
 import { Loading, PageError } from "../components/ui/Feedback";
 
@@ -23,8 +21,6 @@ const Users = () => {
             .finally(() => setLoading(false));
     }, []);
 
-    const isAdmin = hasAdminRole();
-
     if (loading) return <Loading text="Personel kayıtları taranıyor..." />;
     if (error) return <PageError message={error} />;
 
@@ -34,8 +30,7 @@ const Users = () => {
                 icon={faShieldAlt}
                 iconColor="bg-gray-900"
                 title="Sistem Kullanıcıları"
-                subtitle="Personel ve müşteri yetki yönetimi."
-                actions={isAdmin && <LinkButton to="/users/create" icon={faUserPlus}>Yeni Kullanıcı Ekle</LinkButton>}
+                subtitle="Kullanıcılar ve rolleri Keycloak'tan gelir; ilk girişte sisteme eklenir."
             />
             <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
                 {users.map(user => (

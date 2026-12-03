@@ -15,6 +15,8 @@ import { useToast } from "../toast/toastContext";
 interface WorklogProps {
     ticketUuid: string;
     isStaff: boolean;
+    /** Closed or cancelled ticket: worklogs can be read but not added */
+    readOnly?: boolean;
 }
 
 /** Minutes as a short human-readable text, e.g. 90 -> "1sa 30dk". */
@@ -26,7 +28,7 @@ const formatTime = (minutes: number) => {
 
 const EMPTY_FORM = { timeSpent: "", description: "" };
 
-const TicketWorklogs = ({ ticketUuid, isStaff }: WorklogProps) => {
+const TicketWorklogs = ({ ticketUuid, isStaff, readOnly = false }: WorklogProps) => {
     const toast = useToast();
     const [worklogs, setWorklogs] = useState<Worklog[]>([]);
     const [isModalOpen, setIsModalOpen] = useState(false);
@@ -76,7 +78,7 @@ const TicketWorklogs = ({ ticketUuid, isStaff }: WorklogProps) => {
                     <FontAwesomeIcon icon={faHistory} className="text-blue-500" />
                     Efor Kayıtları ({worklogs.length})
                 </h3>
-                {isStaff && (
+                {isStaff && !readOnly && (
                     <Button size="sm" icon={faPlus} onClick={() => setIsModalOpen(true)}>Efor Ekle</Button>
                 )}
             </div>

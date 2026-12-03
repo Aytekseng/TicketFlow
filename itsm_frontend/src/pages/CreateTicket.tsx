@@ -6,7 +6,7 @@ import { PRIORITIES, PRIORITY_LABELS, TicketPriority } from "../utils/ticketPrio
 import { ApiResponse, Product } from "../types";
 import { PageHeader } from "../components/ui/PageHeader";
 import { Button } from "../components/ui/Button";
-import { ErrorAlert } from "../components/ui/Feedback";
+import { ErrorAlert, WarningAlert } from "../components/ui/Feedback";
 import { FormField } from "../components/ui/FormField";
 import { inputClass, selectClass, textareaClass } from "../components/ui/formStyles";
 
@@ -30,7 +30,9 @@ const CreateTicket = () => {
             .catch(err => setError(getErrorMessage(err, "Ürün listesi yüklenemedi; bileti ürün seçmeden açabilirsiniz.")));
     }, []);
 
-    const handleChange = (e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
+    const selectedProduct = products.find(p => String(p.id) === formData.productId);
+
+    const handleChange =(e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
         const { name, value } = e.target;
         setFormData(prev => ({ ...prev, [name]: value }));
     };
@@ -88,6 +90,10 @@ const CreateTicket = () => {
                             </select>
                         </FormField>
                     </div>
+
+                    {selectedProduct?.outOfWarranty && (
+                        <WarningAlert>Garanti Dışı - Ücretlendirilebilir İşlem: "{selectedProduct.name}" ürününün garanti süresi dolmuş.</WarningAlert>
+                    )}
 
                     <FormField label="Açıklama" icon={faAlignLeft} required>
                         <textarea name="description" required rows={5} value={formData.description} onChange={handleChange}

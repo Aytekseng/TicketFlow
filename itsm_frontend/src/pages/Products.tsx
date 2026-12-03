@@ -7,7 +7,7 @@ import { isAdmin } from "../auth/roles";
 import { ApiResponse, Product } from "../types";
 import { PageHeader } from "../components/ui/PageHeader";
 import { IconButton, LinkButton } from "../components/ui/Button";
-import { ProductStatusBadge } from "../components/ui/Badge";
+import { OutOfWarrantyBadge, ProductStatusBadge } from "../components/ui/Badge";
 import { EmptyState, Loading, PageError } from "../components/ui/Feedback";
 
 const Products = () => {
@@ -65,7 +65,10 @@ const Products = () => {
                                 <div className="p-3 bg-blue-50 text-blue-600 rounded-xl group-hover:bg-blue-600 group-hover:text-white transition-colors">
                                     <FontAwesomeIcon icon={faFileAlt} />
                                 </div>
-                                <ProductStatusBadge value={product.status} />
+                                <div className="flex flex-wrap justify-end gap-2">
+                                    {product.outOfWarranty && <OutOfWarrantyBadge size="sm" />}
+                                    <ProductStatusBadge value={product.status} />
+                                </div>
                             </div>
 
                             <div className="flex-1 min-w-0">

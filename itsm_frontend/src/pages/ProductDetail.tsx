@@ -118,6 +118,14 @@ const ProductDetail = () => {
                         <div className="pt-6 border-t border-blue-400/30">
                             <p className="text-blue-200 text-xs font-black uppercase tracking-tighter mb-1">Garanti Bitiş Tarihi</p>
                             <p className="text-xl font-bold">{formatDate(product.warrantyEndDate)}</p>
+                            <p className={`mt-2 inline-block px-3 py-1 rounded-full text-xs font-black uppercase ${product.outOfWarranty ? "bg-amber-300 text-amber-900" : "bg-white/20"}`}>
+                                {product.outOfWarranty ? "Garanti Dışı" : "Garanti Kapsamında"}
+                            </p>
+                        </div>
+                        <div className="p-4 bg-white/10 rounded-2xl">
+                            <p className="text-xs font-medium italic">
+                                * Garantisi dolmuş ürün için bilet açılırsa "Garanti Dışı - Ücretlendirilebilir İşlem" uyarısı gösterilir.
+                            </p>
                         </div>
                     </div>
                 </div>

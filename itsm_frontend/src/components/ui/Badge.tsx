@@ -37,6 +37,20 @@ export const ProductStatusBadge = ({ value, size, prefix }: ValueBadgeProps) => 
     <Badge color={productStatusColor(value)} size={size}>{prefix}{productStatusLabel(value)}</Badge>
 );
 
-export const RoleBadge = ({ value, size, prefix }: ValueBadgeProps) => (
+export const SlaBreachedBadge = ({ size = "xs" }: { size?: BadgeProps["size"] }) => (
+    <Badge color="bg-red-600 text-white border-red-600" size={size}>SLA Aşıldı</Badge>
+);
+
+export const OutOfWarrantyBadge = ({ size = "xs" }: { size?: BadgeProps["size"] }) => (
+    <Badge color="bg-amber-100 text-amber-800 border-amber-200" size={size}>Garanti Dışı</Badge>
+);
+
+export const AvailabilityBadge = ({ available, size = "xs" }: { available: boolean; size?: BadgeProps["size"] }) => (
+    <Badge color={available ? "bg-green-100 text-green-700 border-green-200" : "bg-gray-200 text-gray-600 border-gray-300"} size={size}>
+        {available ? "Müsait" : "Meşgul"}
+    </Badge>
+);
+
+export const RoleBadge =({ value, size, prefix }: ValueBadgeProps) => (
     <Badge color={roleColor(value)} size={size}>{prefix}{roleLabel(value)}</Badge>
 );

@@ -2,15 +2,38 @@ import { useState } from "react";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faUserShield, faEnvelope } from "@fortawesome/free-solid-svg-icons";
 import keycloak from "../auth/keycloak";
-import { TokenProfile } from "../types";
+import api, { getErrorMessage } from "../api/axiosInstance";
+import { ROLES, hasAnyRole } from "../auth/roles";
+import { getCurrentUser, setCurrentUser } from "../auth/currentUser";
+import { ApiResponse, TokenProfile, User } from "../types";
 import { primaryRole } from "../utils/roleLabels";
 import { PageHeader } from "../components/ui/PageHeader";
-import { RoleBadge } from "../components/ui/Badge";
+import { AvailabilityBadge, RoleBadge } from "../components/ui/Badge";
+import { Button } from "../components/ui/Button";
 import { Loading } from "../components/ui/Feedback";
+import { useToast } from "../components/toast/toastContext";
 
 const Profile = () => {
     // Token is already parsed when the app renders (main.tsx)
     const [user] = useState<TokenProfile | null>(() => (keycloak.tokenParsed as TokenProfile | undefined) ?? null);
+    const [available, setAvailable] = useState(() => getCurrentUser()?.available ?? true);
+    const [saving, setSaving] = useState(false);
+    const toast = useToast();
+    const isAgent = hasAnyRole(ROLES.AGENT);
+
+    const toggleAvailability = async () => {
+        setSaving(true);
+        try {
+            const res = await api.put<ApiResponse<User>>("/users/me/availability", { available: !available });
+            setCurrentUser(res.data.data);
+            setAvailable(res.data.data.available);
+            toast.success(res.data.data.available ? "Durumunuz: Müsait" : "Durumunuz: Meşgul");
+        } catch (err) {
+            toast.error(getErrorMessage(err, "Müsaitlik durumu güncellenemedi."));
+        } finally {
+            setSaving(false);
+        }
+    };
 
     if (!user) return <Loading />;
 
@@ -51,6 +74,22 @@ const Profile = () => {
                                 <p className="text-sm font-bold text-green-600">✓ Doğrulanmış</p>
                             </div>
                         </div>
+                        {isAgent && (
+                            <div className="p-4 bg-gray-50 rounded-2xl border border-gray-100 flex flex-wrap items-center justify-between gap-3">
+                                <div>
+                                    <p className="text-[10px] text-gray-400 uppercase font-black tracking-widest mb-1">Müsaitlik Durumu</p>
+                                    <div className="flex items-center gap-2">
+                                        <AvailabilityBadge available={available} size="sm" />
+                                        <span className="text-xs text-gray-500 font-medium">
+                                            {available ? "Havuzdan bilet alabilir ve size bilet atanabilir." : "Size bilet atanmaz, havuzdan bilet alamazsınız."}
+                                        </span>
+                                    </div>
+                                </div>
+                                <Button size="sm" variant={available ? "secondary" : "primary"} loading={saving} loadingText="Kaydediliyor..." onClick={toggleAvailability}>
+                                    {available ? "Meşgul Yap" : "Müsait Yap"}
+                                </Button>
+                            </div>
+                        )}
                         <div className="p-4 bg-gray-50 rounded-2xl border border-gray-100">
                             <p className="text-[10px] text-gray-400 uppercase font-black tracking-widest mb-1">Keycloak Identity (SUB)</p>
                             <p className="text-[11px] font-mono text-gray-600 break-all">{user.sub}</p>
