@@ -11,6 +11,7 @@ import com.aytekaksu.ticketflow.repository.TicketRepository;
 import com.aytekaksu.ticketflow.repository.UserRepository;
 import com.aytekaksu.ticketflow.service.TicketAccessService;
 import com.aytekaksu.ticketflow.service.UserService;
+import org.springframework.context.ApplicationEventPublisher;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.kie.api.runtime.KieContainer;
@@ -37,6 +38,7 @@ class TicketServiceImplTest {
     @Mock private TicketMapper ticketMapper;
     @Mock private KieContainer kieContainer;
     @Mock private TicketAccessService ticketAccessService;
+    @Mock private ApplicationEventPublisher eventPublisher;
 
     @InjectMocks
     private TicketServiceImpl ticketService;

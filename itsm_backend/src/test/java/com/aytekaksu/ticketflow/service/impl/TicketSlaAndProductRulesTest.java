@@ -17,6 +17,7 @@ import com.aytekaksu.ticketflow.service.TicketAccessService;
 import com.aytekaksu.ticketflow.service.UserService;
 import com.aytekaksu.ticketflow.service.impl.CommentServiceImpl;
 import com.aytekaksu.ticketflow.service.impl.TicketServiceImpl;
+import org.springframework.context.ApplicationEventPublisher;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -53,7 +54,7 @@ class TicketSlaAndProductRulesTest {
 
     @BeforeEach void setUp() {
         service = new TicketServiceImpl(ticketRepository, userRepository, userService,
-                productRepository, mock(TicketMapper.class), kieContainer, access);
+                productRepository, mock(TicketMapper.class), kieContainer, access, mock(ApplicationEventPublisher.class));
         when(ticketRepository.save(any())).thenAnswer(i -> i.getArgument(0));
     }
 

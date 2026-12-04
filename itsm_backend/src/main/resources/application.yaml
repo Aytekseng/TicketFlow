@@ -33,6 +33,12 @@ spring:
   # 3. KAFKA (Logging ve Messaging)
   kafka:
     bootstrap-servers: ${SPRING_KAFKA_BOOTSTRAP_SERVERS:localhost:9093}
+    producer:
+      properties:
+        # fail fast when Kafka is down instead of blocking for the default 60s
+        max.block.ms: 3000
+        request.timeout.ms: 5000
+        delivery.timeout.ms: 10000
 
   # 4. Mail (Mailpit Simulator)
   mail:
@@ -44,6 +50,10 @@ spring:
           auth: false
           starttls:
             enable: false
+          # milliseconds; a slow mail server must not hold notification threads for long
+          connectiontimeout: 3000
+          timeout: 5000
+          writetimeout: 5000
 
   # 5. Security (Keycloak JWT)
   security:
@@ -69,3 +79,15 @@ management:
 # 8. JBPM
 drools:
   rules-path: ${DROOLS_RULES_PATH:rules/sla-rules.drl}
+
+# 9. Integrations (ticket events)
+app:
+  frontend-url: ${APP_FRONTEND_URL:http://localhost:8083}
+  kafka:
+    ticket-events-topic: ticket-events
+  mail:
+    from: ${APP_MAIL_FROM:TicketFlow <no-reply@ticketflow.local>}
+  sla:
+    # how often open tickets are checked for an SLA breach
+    check-interval: ${APP_SLA_CHECK_INTERVAL:PT5M}
+    initial-delay: ${APP_SLA_INITIAL_DELAY:PT1M}

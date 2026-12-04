@@ -44,6 +44,10 @@ public class Ticket {
     @Column(name = "resolved_at")
     private LocalDateTime resolvedAt;
 
+    /** When the SLA breach e-mail was sent; reset when the SLA target is recalculated. */
+    @Column(name = "sla_breach_notified_at")
+    private LocalDateTime slaBreachNotifiedAt;
+
     @Column(name = "created_at",updatable = false)
     @CreationTimestamp
     private LocalDateTime createdAt;

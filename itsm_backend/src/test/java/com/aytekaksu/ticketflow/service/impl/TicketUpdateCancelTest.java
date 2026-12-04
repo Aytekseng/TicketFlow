@@ -16,6 +16,7 @@ import com.aytekaksu.ticketflow.repository.UserRepository;
 import com.aytekaksu.ticketflow.service.TicketAccessService;
 import com.aytekaksu.ticketflow.service.UserService;
 import com.aytekaksu.ticketflow.service.impl.TicketServiceImpl;
+import org.springframework.context.ApplicationEventPublisher;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -46,7 +47,7 @@ class TicketUpdateCancelTest {
     @BeforeEach void setUp() {
         KieContainer kie = mock(KieContainer.class, RETURNS_DEEP_STUBS);
         service = new TicketServiceImpl(ticketRepository, mock(UserRepository.class), userService,
-                productRepository, mapper, kie, access);
+                productRepository, mapper, kie, access, mock(ApplicationEventPublisher.class));
         when(ticketRepository.save(any())).thenAnswer(i -> i.getArgument(0));
     }
 

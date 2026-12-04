@@ -15,6 +15,13 @@ public interface TicketRepository extends JpaRepository<Ticket, Long> {
     Optional<Ticket> findByUuid(String uuid);
     boolean existsByUuid(String uuid);
 
+    /** Open tickets past their SLA target that have not been reported yet (with assignee and owner loaded). */
+    @Query("select t from Ticket t left join fetch t.assignedTo join fetch t.createdBy " +
+           "where t.status in :statuses and t.slaTargetDate < :now and t.slaBreachNotifiedAt is null " +
+           "order by t.slaTargetDate")
+    List<Ticket> findUnnotifiedSlaBreaches(@Param("statuses") Collection<Ticket.Status> statuses,
+                                           @Param("now") LocalDateTime now);
+
     // --- Report queries ---
 
     interface StatusCount {

@@ -8,6 +8,8 @@ import com.aytekaksu.ticketflow.entity.Product;
 import com.aytekaksu.ticketflow.entity.Ticket;
 import com.aytekaksu.ticketflow.entity.Ticket.Status;
 import com.aytekaksu.ticketflow.entity.User;
+import com.aytekaksu.ticketflow.event.TicketEvent;
+import com.aytekaksu.ticketflow.event.TicketEventType;
 import com.aytekaksu.ticketflow.exception.BusinessRuleViolationException;
 import com.aytekaksu.ticketflow.exception.ForbiddenException;
 import com.aytekaksu.ticketflow.exception.ResourceNotFoundException;
@@ -24,6 +26,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.log4j.Log4j2;
 import org.kie.api.runtime.KieContainer;
 import org.kie.api.runtime.KieSession;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
@@ -43,6 +46,7 @@ public class TicketServiceImpl implements TicketService {
     private final TicketMapper ticketMapper;
     private final KieContainer kieContainer;
     private final TicketAccessService ticketAccessService;
+    private final ApplicationEventPublisher eventPublisher;
 
     /**
      * Allowed manual status changes via the update endpoint.
@@ -89,7 +93,9 @@ public class TicketServiceImpl implements TicketService {
         newTicket.setCreatedAt(LocalDateTime.now());
         fireRules(newTicket);
 
-        return ticketMapper.toResponse(ticketRepository.save(newTicket));
+        Ticket saved = ticketRepository.save(newTicket);
+        publish(TicketEventType.CREATED, saved, null, currentUser);
+        return ticketMapper.toResponse(saved);
     }
 
     @Override
@@ -103,6 +109,8 @@ public class TicketServiceImpl implements TicketService {
 
         if(FINAL_STATUSES.contains(ticket.getStatus()))
             throw new BusinessRuleViolationException("Kapalı veya iptal edilmiş bir bilet üzerinde değişiklik yapılamaz! Bilet ID: " + uuid);
+
+        Status previousStatus = ticket.getStatus();
 
         // Every user with access may edit title and description
         ticket.setTitle(request.title());
@@ -128,7 +136,10 @@ public class TicketServiceImpl implements TicketService {
         // The form always sends the full state, so a null productId means "no product"
         ticket.setProduct(resolveProduct(ticket, request.productId(), currentUser));
 
-        return ticketMapper.toResponse(ticketRepository.save(ticket));
+        Ticket saved = ticketRepository.save(ticket);
+        TicketEventType type = saved.getStatus() != previousStatus ? TicketEventType.STATUS_CHANGED : TicketEventType.UPDATED;
+        publish(type, saved, previousStatus, currentUser);
+        return ticketMapper.toResponse(saved);
     }
 
     @Override
@@ -152,11 +163,14 @@ public class TicketServiceImpl implements TicketService {
         if(!agent.isAvailable())
             throw new BusinessRuleViolationException("Bu destek uzmanı şu an müsait değil; bilet atanamaz. Uzman: " + agent.getFullName());
 
+        Status previousStatus = ticket.getStatus();
         ticket.setAssignedTo(agent);
         fireRules(ticket);
 
         log.info("Ticket assigned. Ticket UUID: {}, Agent ID: {}, Assigned by: {}", uuid, agentId, currentUser.getId());
-        return ticketMapper.toResponse(ticketRepository.save(ticket));
+        Ticket saved = ticketRepository.save(ticket);
+        publish(TicketEventType.ASSIGNED, saved, previousStatus, currentUser);
+        return ticketMapper.toResponse(saved);
     }
 
     @Override
@@ -177,7 +191,9 @@ public class TicketServiceImpl implements TicketService {
         fireRules(ticket);
 
         log.info("Ticket claimed. Ticket UUID: {}, Agent ID: {}", uuid, currentUser.getId());
-        return ticketMapper.toResponse(ticketRepository.save(ticket));
+        Ticket saved = ticketRepository.save(ticket);
+        publish(TicketEventType.CLAIMED, saved, Status.NEW, currentUser);
+        return ticketMapper.toResponse(saved);
     }
 
     @Override
@@ -195,9 +211,16 @@ public class TicketServiceImpl implements TicketService {
         Status previousStatus = ticket.getStatus();
         ticket.setStatus(Status.CANCELLED);
 
-        // Soft delete: the record is kept for traceability (Kafka audit event will be added with the integrations)
-        log.info("AUDIT: Ticket cancelled. UUID: {}, Previous status: {}, Cancelled by user ID: {}", uuid, previousStatus, currentUser.getId());
-        return ticketMapper.toResponse(ticketRepository.save(ticket));
+        // Soft delete: the record is kept and the cancellation goes to the Kafka audit log (REQ-FUNC-003)
+        log.info("Ticket cancelled. UUID: {}, Previous status: {}, Cancelled by user ID: {}", uuid, previousStatus, currentUser.getId());
+        Ticket saved = ticketRepository.save(ticket);
+        publish(TicketEventType.CANCELLED, saved, previousStatus, currentUser);
+        return ticketMapper.toResponse(saved);
+    }
+
+    /** Listeners run only after the transaction commits, so a rolled back change is never announced. */
+    private void publish(TicketEventType type, Ticket ticket, Status previousStatus, User actor){
+        eventPublisher.publishEvent(TicketEvent.of(type, ticket, previousStatus, actor));
     }
 
     private void validateTransition(Ticket ticket, Status target){
@@ -229,6 +252,7 @@ public class TicketServiceImpl implements TicketService {
     /** The SLA target is counted from the creation time, so a priority change moves it accordingly. */
     private void recalculateSla(Ticket ticket){
         ticket.setSlaTargetDate(null);
+        ticket.setSlaBreachNotifiedAt(null); // a new target gets its own breach notification
         fireRules(ticket);
     }
 
