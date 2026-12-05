@@ -76,7 +76,7 @@ services:
     networks:
       - itsm_network
   itsm_opensearch:
-    image: opensearchproject/opensearch:2.19.2
+    image: opensearchproject/opensearch:3.5.0
     container_name: itsm_opensearch
     environment:
       - discovery.type=single-node
@@ -91,7 +91,7 @@ services:
     networks:
       - itsm_network
   itsm_os_dashboards:
-    image: opensearchproject/opensearch-dashboards:2.19.2
+    image: opensearchproject/opensearch-dashboards:3.5.0
     container_name: itsm_os_dashboards
     environment:
       - OPENSEARCH_HOSTS=["http://itsm_opensearch:9200"]
@@ -151,7 +151,7 @@ services:
   #     - SPRING_KAFKA_BOOTSTRAP_SERVERS=itsm_kafka:9092
   #     - MANAGEMENT_OTLP_TRACING_ENDPOINT=http://itsm_otel_collector:4318/v1/traces
   #     - SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI=http://itsm_keycloak:8080/realms/itsm_realm
-  #     - SPRING_OPENSEARCH_URIS=http://itsm_opensearch:9200
+  #     - APP_SEARCH_URL=http://itsm_opensearch:9200
   #     - SPRING_PROFILES_ACTIVE=${SPRING_PROFILES_ACTIVE}
   #   depends_on:
   #     - itsm_postgres

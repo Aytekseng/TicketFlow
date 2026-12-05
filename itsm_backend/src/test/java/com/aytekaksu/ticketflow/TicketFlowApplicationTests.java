@@ -16,7 +16,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 @SpringBootTest(properties = {
         "spring.app.upload.dir=${java.io.tmpdir}/ticketflow-test-uploads",
         // no Kafka broker in this test: do not try to create topics on startup
-        "spring.kafka.admin.auto-create=false"
+        "spring.kafka.admin.auto-create=false",
+        // no OpenTelemetry collector either: do not export traces or metrics
+        "management.tracing.export.enabled=false",
+        "management.otlp.metrics.export.enabled=false"
 })
 @Import(PostgresTestcontainer.class)
 class TicketFlowApplicationTests {

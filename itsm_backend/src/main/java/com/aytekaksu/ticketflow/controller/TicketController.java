@@ -8,6 +8,7 @@ import com.aytekaksu.ticketflow.dto.response.ApiResponse;
 import com.aytekaksu.ticketflow.dto.response.CommentResponse;
 import com.aytekaksu.ticketflow.dto.response.TicketResponse;
 import com.aytekaksu.ticketflow.dto.response.WorklogResponse;
+import com.aytekaksu.ticketflow.search.TicketSearchService;
 import com.aytekaksu.ticketflow.service.CommentService;
 import com.aytekaksu.ticketflow.service.TicketService;
 import com.aytekaksu.ticketflow.service.WorklogService;
@@ -27,11 +28,19 @@ public class TicketController {
     private final TicketService ticketService;
     private final CommentService commentService;
     private final WorklogService worklogService;
+    private final TicketSearchService ticketSearchService;
 
     @PreAuthorize("hasAnyRole('ITSM_USER','ITSM_AGENT', 'ITSM_MANAGER', 'ITSM_ADMIN')")
     @GetMapping
     public ResponseEntity<ApiResponse<List<TicketResponse>>> getAllTickets(){
         return ResponseEntity.ok(ApiResponse.success(ticketService.getAllTickets(),"Biletler başarıyla listelendi!"));
+    }
+
+    @PreAuthorize("hasAnyRole('ITSM_USER','ITSM_AGENT', 'ITSM_MANAGER', 'ITSM_ADMIN')")
+    @GetMapping("/search")
+    public ResponseEntity<ApiResponse<List<TicketResponse>>> searchTickets(@RequestParam("q") String query){
+        List<TicketResponse> results = ticketSearchService.search(query);
+        return ResponseEntity.ok(ApiResponse.success(results, results.size() + " bilet bulundu."));
     }
 
     @PreAuthorize("hasAnyRole('ITSM_USER', 'ITSM_AGENT', 'ITSM_MANAGER', 'ITSM_ADMIN')")

@@ -62,25 +62,32 @@ spring:
         jwt:
           issuer-uri: ${SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI:http://localhost:8081/realms/itsm_realm}
 
-  # 6. Opensearch (To search for tickets fast)
-  elasticsearch:
-    uris: ${SPRING_OPENSEARCH_URIS:http://localhost:9201}
-
-# 7. Observability (OpenTelemetry & Metrikler)
+# 6. Observability (OpenTelemetry & Metrikler)
 management:
   endpoints:
     web:
       exposure:
-        include: health, info, metrics, prometheus
-  otlp:
+        include: health, info, metrics
+  tracing:
+    sampling:
+      # trace every request in development; lower this in production
+      probability: ${MANAGEMENT_TRACING_SAMPLING_PROBABILITY:1.0}
+  opentelemetry:
     tracing:
-      endpoint: ${MANAGEMENT_OTLP_TRACING_ENDPOINT:http://localhost:4318/v1/traces}
+      export:
+        otlp:
+          endpoint: ${MANAGEMENT_OTLP_TRACING_ENDPOINT:http://localhost:4318/v1/traces}
+  otlp:
+    metrics:
+      export:
+        url: ${MANAGEMENT_OTLP_METRICS_URL:http://localhost:4318/v1/metrics}
+        step: 1m
 
-# 8. JBPM
+# 7. JBPM
 drools:
   rules-path: ${DROOLS_RULES_PATH:rules/sla-rules.drl}
 
-# 9. Integrations (ticket events)
+# 8. Integrations (ticket events, search)
 app:
   frontend-url: ${APP_FRONTEND_URL:http://localhost:8083}
   kafka:
@@ -91,3 +98,6 @@ app:
     # how often open tickets are checked for an SLA breach
     check-interval: ${APP_SLA_CHECK_INTERVAL:PT5M}
     initial-delay: ${APP_SLA_INITIAL_DELAY:PT1M}
+  search:
+    url: ${APP_SEARCH_URL:http://localhost:9201}
+    index: tickets

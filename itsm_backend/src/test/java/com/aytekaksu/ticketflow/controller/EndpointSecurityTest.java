@@ -5,6 +5,7 @@ import com.aytekaksu.ticketflow.config.SecurityConfig;
 import com.aytekaksu.ticketflow.service.CommentService;
 import com.aytekaksu.ticketflow.service.ProductService;
 import com.aytekaksu.ticketflow.service.ReportService;
+import com.aytekaksu.ticketflow.search.TicketSearchService;
 import com.aytekaksu.ticketflow.service.TicketService;
 import com.aytekaksu.ticketflow.service.UserService;
 import com.aytekaksu.ticketflow.service.WorklogService;
@@ -51,6 +52,7 @@ class EndpointSecurityTest {
     @MockitoBean private ReportService reportService;
     @MockitoBean private ProductService productService;
     @MockitoBean private UserService userService;
+    @MockitoBean private TicketSearchService ticketSearchService;
 
     /** The test token is just the realm roles joined with "+", e.g. "ITSM_AGENT+ITSM_MANAGER" (commas are not valid in a bearer token). */
     @BeforeEach
@@ -68,6 +70,11 @@ class EndpointSecurityTest {
     @Test
     void requestWithoutToken_isUnauthorized() throws Exception {
         mvc.perform(get("/api/v1/tickets")).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void searchWithoutToken_isUnauthorized() throws Exception {
+        mvc.perform(get("/api/v1/tickets/search").param("q", "printer")).andExpect(status().isUnauthorized());
     }
 
     @Test
@@ -103,6 +110,10 @@ class EndpointSecurityTest {
             "GET, /api/v1/tickets/t-1/worklogs,          ITSM_AGENT,   200",
             // every role can see tickets
             "GET, /api/v1/tickets,                       ITSM_USER,    200",
+            // search: every ITSM role (results are filtered per user in the service)
+            "GET, /api/v1/tickets/search?q=printer,      ITSM_USER,    200",
+            "GET, /api/v1/tickets/search?q=printer,      ITSM_AGENT,   200",
+            "GET, /api/v1/tickets/search?q=printer,      offline_access, 403",
             // product changes: admin only
             "DELETE, /api/v1/products/delete/1,          ITSM_ADMIN,   204",
             "DELETE, /api/v1/products/delete/1,          ITSM_MANAGER, 403",
