@@ -176,11 +176,11 @@ GitHub Actions runs the backend build with all tests and the frontend type check
 └── .env.example             # Environment variable template
 ```
 
-## Roadmap
+## Possible Improvements
 
-- [ ] Real-time notifications in the UI with WebSocket
-- [ ] Retirement rule for products that keep failing (Drools)
-- [ ] Transactional outbox for Kafka events, so an event cannot be lost between the database commit and the broker
+- **Transactional outbox for Kafka**: audit events are sent after the database commit. If the broker stays down longer than the producer's retry window, or the application stops right after the commit, an event can be lost. Writing events to an outbox table in the same transaction would guarantee delivery.
+- **Real-time updates with WebSocket**: the UI currently loads fresh data when a page is opened. Pushing ticket changes over WebSocket would update the pool and ticket pages for agents immediately.
+- **Retirement rule for failing products**: product status is changed by hand. A Drools rule could flag a product for retirement when it keeps producing tickets within a short period.
 
 ## Author
 
