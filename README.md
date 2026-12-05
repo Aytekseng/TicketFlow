@@ -1,5 +1,7 @@
 # TicketFlow
 
+[![CI](https://github.com/Aytekseng/TicketFlow/actions/workflows/ci.yml/badge.svg)](https://github.com/Aytekseng/TicketFlow/actions/workflows/ci.yml)
+
 **TicketFlow** is an IT Service Management (ITSM) platform for creating, tracking and resolving support tickets. It uses role-based access control through Keycloak and assigns SLA targets with a rule engine (Drools).
 
 > ⚠️ **Status: Work in progress.** The core ticketing MVP works. Async integrations (Kafka, OpenSearch, e-mail notifications, WebSocket, OpenTelemetry) are on the roadmap.
