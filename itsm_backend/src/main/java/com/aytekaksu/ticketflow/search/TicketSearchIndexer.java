@@ -7,6 +7,7 @@ import lombok.extern.log4j.Log4j2;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
@@ -19,8 +20,9 @@ import java.util.concurrent.Executors;
  * On startup all tickets are (re)indexed; afterwards every ticket event re-indexes that ticket
  * with its current state from the database. Work runs on a single background thread, so updates
  * of one ticket are applied in order and requests never wait for OpenSearch.
- * If OpenSearch is down the failure is only logged; search falls back to the database and the
- * index catches up on the next change or restart.
+ * If OpenSearch is down (or not started yet) the failure is only logged and the index is marked
+ * as stale; search falls back to the database, and a periodic check rebuilds the whole index
+ * once OpenSearch is reachable again.
  */
 @Log4j2
 @Component
@@ -29,6 +31,8 @@ public class TicketSearchIndexer {
     private final OpenSearchGateway gateway;
     private final TicketRepository ticketRepository;
     private final ExecutorService worker;
+    /** True until a full reindex succeeds, and again after any indexing failure. */
+    private volatile boolean stale = true;
 
     @Autowired
     public TicketSearchIndexer(OpenSearchGateway gateway, TicketRepository ticketRepository) {
@@ -46,19 +50,34 @@ public class TicketSearchIndexer {
         worker.execute(this::reindexAll);
     }
 
+    /** Rebuilds the index if an earlier attempt failed (e.g. OpenSearch started after the backend). */
+    @Scheduled(initialDelayString = "${app.search.repair-interval}", fixedDelayString = "${app.search.repair-interval}")
+    public void repairIfStale() {
+        if (stale)
+            worker.execute(this::reindexAll);
+    }
+
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void onTicketEvent(TicketEvent event) {
         worker.execute(() -> reindex(event.ticketUuid()));
     }
 
+    boolean isStale() {
+        return stale;
+    }
+
     void reindexAll() {
+        if (!stale)
+            return; // an earlier queued rebuild already succeeded
         try {
             gateway.createIndexIfMissing();
             var documents = ticketRepository.findAllWithOwner().stream().map(TicketSearchDocument::of).toList();
             gateway.bulkIndex(documents);
+            stale = false;
             log.info("Search index is up to date. Tickets indexed: {}", documents.size());
         } catch (RuntimeException ex) {
-            log.warn("Search index could not be built; search will use the database. Reason: {}", ex.getMessage());
+            stale = true;
+            log.warn("Search index could not be built; search will use the database until it is rebuilt. Reason: {}", ex.getMessage());
         }
     }
 
@@ -67,7 +86,8 @@ public class TicketSearchIndexer {
             ticketRepository.findByUuidWithOwner(uuid)
                     .ifPresent(ticket -> gateway.index(TicketSearchDocument.of(ticket)));
         } catch (RuntimeException ex) {
-            log.warn("Ticket could not be indexed. Ticket: {}, Reason: {}", uuid, ex.getMessage());
+            stale = true;
+            log.warn("Ticket could not be indexed, the index will be rebuilt. Ticket: {}, Reason: {}", uuid, ex.getMessage());
         }
     }
 

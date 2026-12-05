@@ -24,6 +24,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -98,5 +99,40 @@ class TicketSearchIndexerTest {
 
         assertThatCode(indexer::onStartup).doesNotThrowAnyException();
         verify(gateway, never()).bulkIndex(any());
+    }
+
+    @Test void startupFailure_isRepairedByThePeriodicCheck() {
+        when(ticketRepository.findAllWithOwner()).thenReturn(List.of(current));
+        doThrow(new RuntimeException("connection refused")).doNothing().when(gateway).createIndexIfMissing();
+
+        indexer.onStartup();
+        assertThat(indexer.isStale()).isTrue();
+
+        indexer.repairIfStale();
+        assertThat(indexer.isStale()).isFalse();
+        verify(gateway).bulkIndex(any());
+    }
+
+    @Test void healthyIndex_isNotRebuiltByThePeriodicCheck() {
+        when(ticketRepository.findAllWithOwner()).thenReturn(List.of(current));
+        indexer.onStartup();
+
+        indexer.repairIfStale();
+
+        verify(gateway, times(1)).bulkIndex(any());
+    }
+
+    @Test void failedSingleUpdate_marksIndexForRebuild() {
+        when(ticketRepository.findAllWithOwner()).thenReturn(List.of(current));
+        when(ticketRepository.findByUuidWithOwner("uuid-1")).thenReturn(Optional.of(current));
+        indexer.onStartup();
+        doThrow(new RuntimeException("timeout")).when(gateway).index(any());
+
+        indexer.onTicketEvent(event(TicketEventType.UPDATED));
+        assertThat(indexer.isStale()).isTrue();
+
+        indexer.repairIfStale();
+        verify(gateway, times(2)).bulkIndex(any());
+        assertThat(indexer.isStale()).isFalse();
     }
 }

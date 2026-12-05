@@ -22,6 +22,11 @@ services:
       - "${POSTGRES_HOST_PORT}:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DATABASE_USER} -d ${DATABASE_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
     networks:
       - itsm_network
   itsm_pgadmin:
@@ -48,16 +53,6 @@ services:
       - "${MAILPIT_SMTP_PORT}:1025"
     networks:
       - itsm_network
-  itsm_flyway:
-    image: flyway/flyway:10
-    container_name: itsm_flyway
-    command: -url=jdbc:postgresql://itsm_postgres:5432/${DATABASE_DB} -user=${DATABASE_USER} -password=${DATABASE_PASSWORD} migrate
-    volumes:
-      - ./itsm_backend/src/main/resources/db/migration:/flyway/sql
-    depends_on:
-      - itsm_postgres
-    networks:
-      - itsm_network
   itsm_keycloak:
     image: quay.io/keycloak/keycloak:26.5.4
     container_name: itsm_keycloak
@@ -72,7 +67,8 @@ services:
       - KEYCLOAK_ADMIN=${KC_ADMIN}
       - KEYCLOAK_ADMIN_PASSWORD=${KC_ADMIN_PASSWORD}
     depends_on:
-      - itsm_postgres
+      itsm_postgres:
+        condition: service_healthy
     networks:
       - itsm_network
   itsm_opensearch:
@@ -137,38 +133,62 @@ services:
       - "${OTEL_HTTP_PORT}:4318"
     networks:
       - itsm_network
-  # itsm_backend:
-  #   build: ./itsm_backend
-  #   container_name: itsm_backend
-  #   ports:
-  #     - "${BACKEND_HOST_PORT}:8080"
-  #   environment:
-  #     - SPRING_DATASOURCE_URL=jdbc:postgresql://itsm_postgres:5432/${DATABASE_DB}
-  #     - SPRING_DATASOURCE_USERNAME=${DATABASE_USER}
-  #     - SPRING_DATASOURCE_PASSWORD=${DATABASE_PASSWORD}
-  #     - SPRING_MAIL_HOST=itsm_mailpit
-  #     - SPRING_MAIL_PORT=1025
-  #     - SPRING_KAFKA_BOOTSTRAP_SERVERS=itsm_kafka:9092
-  #     - MANAGEMENT_OTLP_TRACING_ENDPOINT=http://itsm_otel_collector:4318/v1/traces
-  #     - SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI=http://itsm_keycloak:8080/realms/itsm_realm
-  #     - APP_SEARCH_URL=http://itsm_opensearch:9200
-  #     - SPRING_PROFILES_ACTIVE=${SPRING_PROFILES_ACTIVE}
-  #   depends_on:
-  #     - itsm_postgres
-  #     - itsm_keycloak
-  #     - itsm_kafka
-  #     - itsm_otel_collector
-  #     - itsm_opensearch
-  #   networks:
-  #     - itsm_network
-  #   volumes:
-  #     - ${HOST_UPLOAD_DIR}:${ATTACHMENT_UPLOAD_DIR}
-  # itsm_frontend:
-  #   build: ./itsm_frontend
-  #   container_name: itsm_frontend
-  #   ports:
-  #     - "${FRONTEND_HOST_PORT}:80"
-  #   depends_on:
-  #     - itsm_backend
-  #   networks:
-  #     - itsm_network
+  # The application itself. Addresses here are container names on itsm_network;
+  # the browser still reaches Keycloak and the backend through localhost.
+  itsm_backend:
+    build: ./itsm_backend
+    container_name: itsm_backend
+    restart: unless-stopped
+    ports:
+      - "${BACKEND_HOST_PORT}:8082"
+    environment:
+      - SPRING_DATASOURCE_URL=jdbc:postgresql://itsm_postgres:5432/${DATABASE_DB}
+      - SPRING_DATASOURCE_USERNAME=${DATABASE_USER}
+      - SPRING_DATASOURCE_PASSWORD=${DATABASE_PASSWORD}
+      - SPRING_KAFKA_BOOTSTRAP_SERVERS=itsm_kafka:9092
+      - SPRING_MAIL_HOST=itsm_mailpit
+      - SPRING_MAIL_PORT=1025
+      # tokens carry the localhost issuer (the browser logs in there); keys are fetched internally
+      - SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI=http://localhost:${KEYCLOAK_HOST_PORT}/realms/${VITE_KEYCLOAK_REALM}
+      - SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI=http://itsm_keycloak:8080/realms/${VITE_KEYCLOAK_REALM}/protocol/openid-connect/certs
+      - APP_SEARCH_URL=http://itsm_opensearch:9200
+      - APP_FRONTEND_URL=http://localhost:${FRONTEND_HOST_PORT}
+      - MANAGEMENT_OTLP_TRACING_ENDPOINT=http://itsm_otel_collector:4318/v1/traces
+      - MANAGEMENT_OTLP_METRICS_URL=http://itsm_otel_collector:4318/v1/metrics
+      - ATTACHMENT_UPLOAD_DIR=/app/attachments
+      - SPRING_PROFILES_ACTIVE=${SPRING_PROFILES_ACTIVE}
+      # dates are stored without a time zone, so the app must run in the users' zone (default UTC otherwise)
+      - TZ=${APP_TIMEZONE:-Europe/Istanbul}
+    volumes:
+      - attachments_data:/app/attachments
+    depends_on:
+      itsm_postgres:
+        condition: service_healthy
+      itsm_keycloak:
+        condition: service_started
+      itsm_kafka:
+        condition: service_started
+      itsm_mailpit:
+        condition: service_started
+      itsm_opensearch:
+        condition: service_started
+      itsm_otel_collector:
+        condition: service_started
+    networks:
+      - itsm_network
+  itsm_frontend:
+    build:
+      context: ./itsm_frontend
+      args:
+        - VITE_API_BASE_URL=${VITE_API_BASE_URL}
+        - VITE_KEYCLOAK_URL=${VITE_KEYCLOAK_URL}
+        - VITE_KEYCLOAK_REALM=${VITE_KEYCLOAK_REALM}
+        - VITE_KEYCLOAK_CLIENT_ID=${VITE_KEYCLOAK_CLIENT_ID}
+    container_name: itsm_frontend
+    restart: unless-stopped
+    ports:
+      - "${FRONTEND_HOST_PORT}:80"
+    depends_on:
+      - itsm_backend
+    networks:
+      - itsm_network
